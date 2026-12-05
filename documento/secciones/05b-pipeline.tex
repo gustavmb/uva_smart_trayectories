@@ -1,0 +1,122 @@
+\section{Diseño del pipeline de transformación}
+\label{sec:pipeline}
+
+\emph{Supuesto:} las estructuras destino (smart data) son las del modelo lógico de la sección 5a (responsable: Diego): \ruta{AIRLINE}, \ruta{AIRPORT}, \ruta{FLIGHT} y \ruta{TRAJECTORY_POINT} (punto 4D: instante, latitud, longitud y altitud). Los nombres de tablas y campos deberán ajustarse cuando se cierre dicho modelo.
+
+\subsection{Etapas del pipeline}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm} l >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{2.8cm} X@{}}
+\toprule
+\textbf{Etapa} & \textbf{Zona} & \textbf{Entrada} & \textbf{Salida} & \textbf{Objetivo} \\
+\midrule
+E0. Ingesta & landing & Fuentes originales & Raw data inmutable & Cargar CSV y JSON en HDFS sin modificarlos \\
+E1. Normalización por fuente & work & landing (4 fuentes) & \ruta{work/.../airlines}, \ruta{airports}, \ruta{flightplans}, \ruta{messages} & Dar estructura, tipos y limpieza a cada fuente \\
+E2. Integración & work & Salidas de E1 & \ruta{work/.../trayectorias} & Enlazar vuelos con mensajes y con catálogos \\
+E3. Construcción del smart data & work & Salida de E2 & Tablas finales & Generar \ruta{FLIGHT} y \ruta{TRAJECTORY_POINT} y aplicar restricciones \\
+E4. Validación y publicación & gold & Salida de E3 & Smart data final & Verificar integridad y publicar \\
+\bottomrule
+\end{tabularx}
+\caption{Etapas del pipeline.}
+\end{table}
+
+\subsection{Operaciones por etapa}
+\paragraph{E1. Normalización por fuente}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Fuente} & \textbf{Operaciones} \\
+\midrule
+AIRLINES & Asignar cabecera \ruta{(nombre, iata, icao)}; \textit{trim}; vacío $\rightarrow$ \ruta{NULL}; eliminar los 2 ICAO duplicados \\
+AIRPORTS & Asignar cabecera \ruta{(nombre, iata, icao, lat, lon, pais, alt)}; convertir tipos; validar rangos de latitud y longitud \\
+FLIGHTPLANS & Unir los 2 ficheros; convertir epoch $\rightarrow$ timestamp UTC; eliminar duplicados exactos y por clave (\ruta{callsign}, \ruta{origen}, \ruta{destino}, \ruta{salida_plan}); descartar filas con \ruta{origen} nulo, \ruta{origen} = \ruta{destino} o \ruta{llegada} < \ruta{salida}; derivar \ruta{aerolinea} del prefijo del \ruta{callsign} si es nula \\
+MESSAGES & Desaplanar \ruta{states} a una fila por estado con nombres de campo y \ruta{snapshot_time}; \textit{trim} del \ruta{callsign} y vacío $\rightarrow$ \ruta{NULL}; convertir epoch $\rightarrow$ timestamp UTC; descartar \ruta{sensors}, \ruta{squawk}, \ruta{spi}, \ruta{position_source} y \ruta{last_contact}; descartar estados sin posición; eliminar duplicados por (\ruta{icao24}, \ruta{time_position}); marcar con un indicador de calidad las altitudes < 0 o > 15\,000~m y las velocidades > 350~m/s \\
+\bottomrule
+\end{tabularx}
+\caption{Operaciones de la etapa E1 por fuente.}
+\end{table}
+
+\paragraph{E2. Integración}
+\begin{enumerate}
+  \item Filtrar FLIGHTPLANS a la ventana temporal de MESSAGES (13/11 21:10 -- 14/11 01:01 UTC).
+  \item Unir FLIGHTPLANS y MESSAGES por \ruta{icao24} y por la ventana \ruta{salida}--\ruta{llegada} del vuelo.
+  \item Si \ruta{icao24} es nulo, intentar recuperarlo por \ruta{callsign} desde MESSAGES; si no es posible, excluir el vuelo (la causa se registra en un informe de rechazos).
+  \item Enlazar \ruta{aerolinea} con AIRLINES (por ICAO) y \ruta{origen}/\ruta{destino} con AIRPORTS (por ICAO); los no encontrados se marcan, sin descartar el vuelo.
+\end{enumerate}
+
+\paragraph{E3. Construcción del smart data}
+\begin{enumerate}
+  \item \ruta{FLIGHT}: una fila por vuelo, con identificador (\ruta{flight_id}), aeronave, aerolínea, aeropuertos y horarios planificados y reales.
+  \item \ruta{TRAJECTORY_POINT}: una fila por posición, asociada a su \ruta{flight_id}, ordenada por instante, con latitud, longitud, altitud (\ruta{geo_altitude}, con \ruta{baro_altitude} de respaldo), velocidad, rumbo y velocidad vertical.
+  \item Recortar los puntos de cada vuelo a la ventana \ruta{salida}--\ruta{llegada}.
+  \item Catálogos \ruta{AIRLINE} y \ruta{AIRPORT} a partir de las salidas de E1.
+\end{enumerate}
+
+\paragraph{E4. Validación y publicación}
+\begin{itemize}
+  \item Integridad referencial: todo \ruta{TRAJECTORY_POINT} tiene su \ruta{FLIGHT}; todo \ruta{FLIGHT} tiene su \ruta{AIRLINE} y sus \ruta{AIRPORT} (o está marcado).
+  \item Unicidad de claves: \ruta{flight_id}; (\ruta{flight_id}, instante) en los puntos.
+  \item Rangos válidos de latitud, longitud, altitud y tiempo.
+  \item Recuentos por etapa (entrada, salida y rechazos) como control de calidad.
+  \item Publicar en \ruta{gold} en el formato que se decida tras el perfilado.
+\end{itemize}
+
+\subsection{Diagrama (logical datamap)}
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.45cm and 1.0cm,
+  src/.style={rectangle, draw=textoGris, fill=grisCabecera, rounded corners=2pt, minimum width=2.6cm, minimum height=0.8cm, align=center, font=\scriptsize},
+  stg/.style={rectangle, draw=uvaCarmesi, fill=white, rounded corners=2pt, minimum width=3.9cm, minimum height=1.0cm, align=center, font=\scriptsize},
+  dst/.style={rectangle, draw=textoGris, fill=grisCabecera, rounded corners=2pt, minimum width=3.0cm, minimum height=0.8cm, align=center, font=\scriptsize},
+  dec/.style={diamond, aspect=2.2, draw=uvaCarmesi, fill=white, align=center, font=\scriptsize, inner sep=1pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=textoGris},
+  zone/.style={draw=textoGris!60, dashed, rounded corners=4pt, inner sep=0.25cm}
+]
+% Landing
+\node[src] (a1) {airlines.csv};
+\node[src, below=of a1] (a2) {airports.csv};
+\node[src, below=of a2] (a3) {flights\_*.csv};
+\node[src, below=of a3] (a4) {OpenSky.*.json};
+% E1
+\node[stg, right=1.6cm of a1] (b1) {E1 airlines\\cabecera, \textit{trim}, nulos, sin duplicados};
+\node[stg, right=1.6cm of a2] (b2) {E1 airports\\cabecera, tipos, rangos};
+\node[stg, right=1.6cm of a3] (b3) {E1 flightplans\\unir ficheros, epoch a UTC,\\sin duplicados, filtros};
+\node[stg, right=1.6cm of a4] (b4) {E1 messages\\desaplanar \textit{states}, epoch a UTC,\\limpieza, sin posici\'on descartado};
+% E2, E3, E4 (columna)
+\node[stg, right=1.0cm of b1] (c) {E2 integraci\'on\\ventana temporal, \textit{join} icao24,\\enlace con cat\'alogos};
+\node[stg, below=0.6cm of c] (d) {E3 construcci\'on\\FLIGHT + TRAJECTORY\_POINT};
+\node[stg, below=0.6cm of d] (v) {E4 validaci\'on\\integridad y rangos};
+% Salidas (gold)
+\node[dst, right=1.0cm of c] (g1) {AIRLINE};
+\node[dst, below=0.3cm of g1] (g2) {AIRPORT};
+\node[dst, below=0.3cm of g2] (g3) {FLIGHT};
+\node[dst, below=0.3cm of g3] (g4) {TRAJECTORY\_POINT};
+\node[dst, below=0.8cm of v] (r) {informe de rechazos};
+
+\draw[arr] (a1) -- (b1);
+\draw[arr] (a2) -- (b2);
+\draw[arr] (a3) -- (b3);
+\draw[arr] (a4) -- (b4);
+\draw[arr] (b1.east) -- (c.west);
+\draw[arr] (b2.east) -- (c.west);
+\draw[arr] (b3.east) -- (c.west);
+\draw[arr] (b4.east) -- (c.west);
+\draw[arr] (c) -- (d);
+\draw[arr] (d) -- (v);
+\foreach \n in {g1,g2,g3,g4} \draw[arr] (v.east) -- (\n.west);
+\draw[arr, dashed] (v) -- (r);
+
+\begin{scope}[on background layer]
+  \node[zone, fit=(a1)(a4), label={[font=\scriptsize\bfseries]above:landing (raw)}] {};
+  \node[zone, fit=(b1)(b4)(c)(r), label={[font=\scriptsize\bfseries]above:work (trayectoria4d)}] {};
+  \node[zone, fit=(g1)(g4), label={[font=\scriptsize\bfseries]above:gold (smart data)}] {};
+\end{scope}
+\end{tikzpicture}%
+}
+\caption{Logical datamap del pipeline de transformación.}
+\label{fig:datamap}
+\end{figure}

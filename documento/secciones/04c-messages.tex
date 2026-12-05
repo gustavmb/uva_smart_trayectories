@@ -1,0 +1,180 @@
+\section{Perfilado de MESSAGES}
+\label{sec:perfil-messages}
+
+\subsection{Caracterización de la fuente}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Aspecto} & \textbf{Descripción} \\
+\midrule
+Contenido & Mensajes de vigilancia ADS-B: posición, altitud, velocidad y rumbo de aeronaves en vuelo \\
+Procedencia & Fuente externa al Data Lake del ámbito FlightPlanning.sky que ofrece información en streaming sobre el estado de los vuelos a nivel internacional; los datos proceden de OpenSky Network (API de estados \ruta{states/all})~\cite{opensky} \\
+Formato & JSON; cada fichero contiene varias líneas y cada línea es un \textit{snapshot} con los campos \ruta{time} (epoch) y \ruta{states} (lista de estados) \\
+Ubicación & \ruta{landing/messages/AAAA-MM-DD/OpenSky.<epoch_ms>.json} (HDFS) \\
+Ficheros & 12 (6 por carpeta de día), de 94 a 121 snapshots cada uno, $\sim$100--138~MB por fichero, $\sim$1,3~GB en total \\
+Actualización & Fuente en streaming; en el Data Lake se dispone de capturas periódicas (mediana de 6~s entre snapshots) cargadas manualmente en lote \\
+Granularidad & Un estado de una aeronave en un instante (un array de 17 posiciones) \\
+\bottomrule
+\end{tabularx}
+\caption{Caracterización de MESSAGES.}
+\end{table}
+
+Las carpetas por día (\ruta{2023-11-13}, \ruta{2023-11-14}) corresponden a la fecha de captura o descarga, no al contenido: los datos cubren una única ventana continua de $\sim$3,9~h.
+
+Estructura de cada estado (array posicional, sin nombres de campo; nombres y significados según la documentación de la API REST de OpenSky~\cite{opensky}):
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}r l l X@{}}
+\toprule
+\textbf{Pos.} & \textbf{Campo} & \textbf{Tipo} & \textbf{Significado} \\
+\midrule
+0 & \ruta{icao24} & string & Dirección ICAO de 24 bits de la aeronave (6 hex) \\
+1 & \ruta{callsign} & string & Indicativo, relleno con espacios a 8 caracteres \\
+2 & \ruta{origin_country} & string & País de registro \\
+3 & \ruta{time_position} & int & Epoch de la última actualización de posición \\
+4 & \ruta{last_contact} & int & Epoch del último mensaje recibido \\
+5 & \ruta{longitude} & float & Longitud (grados WGS84) \\
+6 & \ruta{latitude} & float & Latitud (grados WGS84) \\
+7 & \ruta{baro_altitude} & float & Altitud barométrica (m) \\
+8 & \ruta{on_ground} & bool & En tierra \\
+9 & \ruta{velocity} & float & Velocidad sobre el suelo (m/s) \\
+10 & \ruta{true_track} & float & Rumbo (grados, 0--360) \\
+11 & \ruta{vertical_rate} & float & Velocidad vertical (m/s) \\
+12 & \ruta{sensors} & int[] & Receptores que captaron el mensaje \\
+13 & \ruta{geo_altitude} & float & Altitud geométrica (m) \\
+14 & \ruta{squawk} & string & Código transpondedor \\
+15 & \ruta{spi} & bool & Indicador de identificación especial \\
+16 & \ruta{position_source} & int & Origen de la posición (0 = ADS-B) \\
+\bottomrule
+\end{tabularx}
+\caption{Campos de cada estado de MESSAGES.}
+\end{table}
+
+\subsection{Perfilado estadístico}
+Volumen y cobertura:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Métrica} & \textbf{Valor} \\
+\midrule
+Ficheros / snapshots / estados & 12 / 1\,294 / 10\,313\,131 \\
+Ventana temporal (UTC) & 13/11/2023 21:10:07 $\rightarrow$ 14/11/2023 01:01:36 \\
+Estados por snapshot & media 7\,970 (mín. 6\,564, máx. 9\,367) \\
+Intervalo entre snapshots & mediana 6~s, media 10,7~s, máx. 264~s \\
+Aeronaves distintas (\ruta{icao24}) & 25\,084 \\
+Mensajes por aeronave & media 411, mediana 348, máx. 1\,294 \\
+Callsigns distintos & 31\,099 \\
+Países de origen distintos & 122 (EE.~UU. 67,9\,\%, Canadá 4,5\,\%, Australia 3,7\,\%, Irlanda 1,8\,\%, Reino Unido 1,7\,\%) \\
+\bottomrule
+\end{tabularx}
+\caption{Volumen y cobertura de MESSAGES.}
+\end{table}
+
+Densidad y valores nulos:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.6cm} r X@{}}
+\toprule
+\textbf{Campo} & \textbf{\% nulos} & \textbf{Observación} \\
+\midrule
+\ruta{icao24}, \ruta{callsign}, \ruta{origin_country}, \ruta{last_contact}, \ruta{on_ground}, \ruta{true_track}, \ruta{spi}, \ruta{position_source} & 0\,\% & \ruta{position_source} = 0 en el 100\,\% \\
+\ruta{time_position}, \ruta{longitude}, \ruta{latitude} & 1,10\,\% & Sin posición en 113\,182 estados \\
+\ruta{velocity} & 0,06\,\% & \\
+\ruta{baro_altitude} & 8,95\,\% & \\
+\ruta{vertical_rate} & 8,37\,\% & \\
+\ruta{geo_altitude} & 9,27\,\% & \\
+\ruta{squawk} & 68,29\,\% & 3\,867 códigos distintos; los más frecuentes: 1000, 1200 \\
+\ruta{sensors} & 100\,\% & Siempre \ruta{null} \\
+\bottomrule
+\end{tabularx}
+\caption{Densidad de los campos de MESSAGES.}
+\end{table}
+
+Distribuciones de valores:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}X r r r r@{}}
+\toprule
+\textbf{Campo} & \textbf{Mín.} & \textbf{Mediana} & \textbf{Media} & \textbf{Máx.} \\
+\midrule
+Longitud & $-175{,}69$ & $-84{,}56$ & $-56{,}16$ & 179,00 \\
+Latitud & $-55{,}79$ & 37,34 & 33,31 & 88,97 \\
+\ruta{baro_altitude} (m) & $-304{,}8$ & 6\,774 & 6\,224 & 38\,618 \\
+\ruta{geo_altitude} (m) & $-777{,}2$ & 6\,995 & 6\,406 & 38\,115 \\
+\ruta{velocity} (m/s) & 0 & 172,9 & 150,5 & 2\,706,9 \\
+\ruta{vertical_rate} (m/s) & $-165{,}8$ & 0 & $-0{,}3$ & 165,8 \\
+\ruta{true_track} ($^\circ$) & 0 & 182,6 & 180,7 & 359,9 \\
+\bottomrule
+\end{tabularx}
+\caption{Distribución de los campos numéricos de MESSAGES.}
+\end{table}
+
+Estado en tierra: 817\,493 estados (7,9\,\%) con \ruta{on_ground} = true; 48\,333 (0,5\,\%) con \ruta{spi} = true.
+
+\subsection{Evaluación de la calidad}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}r X r r l@{}}
+\toprule
+\textbf{\#} & \textbf{Anomalía} & \textbf{Estados} & \textbf{\%} & \textbf{Gravedad} \\
+\midrule
+1 & Sin posición (\ruta{lat}/\ruta{lon} nulos) & 113\,182 & 1,10 & Alta \\
+2 & \ruta{callsign} vacío (solo espacios) & 193\,796 & 1,88 & Alta \\
+3 & Callsign con relleno de espacios (8 caracteres) & 10\,140\,042 & 98,3 & Media \\
+4 & Duplicados por (\ruta{snapshot}, \ruta{icao24}) & 188\,940 & 1,83 & Media \\
+5 & Filas exactas duplicadas (sin \ruta{sensors}) & 141\,704 & 1,37 & Media \\
+6 & Posición obsoleta: \ruta{time_position} anterior en más de 60~s al snapshot (máx. 281\,874~s) & 1\,204\,549 & 11,7 & Media \\
+7 & Altitud barométrica < 0 & 45\,123 & 0,44 & Baja \\
+8 & Altitud geométrica < 0 & 14\,164 & 0,14 & Baja \\
+9 & Altitud barométrica > 15\,000~m (no plausible para aviación comercial) & 554 & <0,01 & Media \\
+10 & Velocidad > 350~m/s (máx. 2\,706,9~m/s) & 5\,749 & 0,06 & Media \\
+11 & En tierra con altitud > 0 & 7\,587 & 0,07 & Baja \\
+12 & En tierra con velocidad > 100~m/s & 1\,097 & 0,01 & Media \\
+13 & En vuelo con velocidad = 0 & 20\,974 & 0,20 & Media \\
+14 & \ruta{icao24} con más de un callsign distinto & 4\,103 aeronaves & 16,4 & Baja (cambios de vuelo) \\
+15 & Callsign usado por más de un \ruta{icao24} & 141 callsigns & 0,5 & Media \\
+16 & \ruta{sensors} siempre nulo & 10\,313\,131 & 100 & Baja (campo inútil) \\
+\bottomrule
+\end{tabularx}
+\caption{Anomalías de calidad detectadas en MESSAGES.}
+\end{table}
+
+Otras observaciones:
+\begin{itemize}
+  \item No hay latitudes ni longitudes fuera de rango, ni rumbos fuera de 0--360, ni \ruta{last_contact} anterior a \ruta{time_position}.
+  \item Los ficheros se solapan en el tiempo (tres capturas simultáneas por franja horaria), lo que explica los duplicados por snapshot.
+  \item Cobertura geográfica sesgada hacia Norteamérica (mediana de longitud $-84{,}6$; latitud 37,3), con pocas aeronaves europeas.
+  \item Cobertura temporal de MESSAGES ($\sim$3,9~h) mucho menor que la de FLIGHTPLANS (13/11 00:00 $\rightarrow$ 15/11 12:42).
+  \item Enlace con FLIGHTPLANS: solo el 45,4\,\% de las filas de planes de vuelo tienen su \ruta{icao24} en MESSAGES y el 14,1\,\% su \ruta{callsign} (2\,754 de 4\,901 \ruta{icao24} distintos).
+\end{itemize}
+
+\subsection{Decisiones de tratamiento}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.3cm} X@{}}
+\toprule
+\textbf{Campo} & \textbf{Aporta al smart data} & \textbf{Decisión} \\
+\midrule
+\ruta{icao24} & Identificador de aeronave; clave de enlace con FLIGHTPLANS & Conservar; normalizar a minúsculas \\
+\ruta{callsign} & Identificador del vuelo & \textit{Trim}; vacío $\rightarrow$ \ruta{NULL}; usar \ruta{icao24} y ventana temporal para asignar el vuelo \\
+\ruta{origin_country} & Atributo de la aeronave & Conservar como atributo informativo \\
+\ruta{time_position} & Instante de la medida & Convertir epoch $\rightarrow$ timestamp UTC; usarlo como instante de la posición (no el del snapshot) \\
+\ruta{last_contact} & Frescura del mensaje & Descartar del smart data (solo auxiliar en la limpieza) \\
+\ruta{longitude}, \ruta{latitude} & Posición 2D de la trayectoria & Conservar; descartar estados sin posición \\
+\ruta{baro_altitude}, \ruta{geo_altitude} & Altitud (tercera dimensión) & Conservar \ruta{geo_altitude}, con \ruta{baro_altitude} como respaldo; marcar valores negativos o > 15\,000~m \\
+\ruta{velocity}, \ruta{true_track}, \ruta{vertical_rate} & Dinámica de la aeronave & Conservar; marcar \ruta{velocity} > 350~m/s como atípicas \\
+\ruta{on_ground} & Distingue fase en tierra y en vuelo & Conservar; permite delimitar despegue y aterrizaje \\
+\ruta{squawk}, \ruta{spi} & Información operativa secundaria & Descartar (68\,\% nulos, sin uso en el modelo) \\
+\ruta{sensors}, \ruta{position_source} & Metadatos técnicos & Descartar (constantes: nulo y 0) \\
+(estado completo) & Un mensaje por aeronave e instante & Eliminar duplicados por (\ruta{icao24}, \ruta{time_position}); desaplanar los arrays \ruta{states} a filas con nombres de campo y añadir \ruta{snapshot_time} \\
+(conjunto) & Cobertura & Delimitar el análisis a la ventana común con FLIGHTPLANS (13/11 21:10 -- 14/11 01:01 UTC) \\
+\bottomrule
+\end{tabularx}
+\caption{Decisiones de tratamiento por campo en MESSAGES.}
+\end{table}

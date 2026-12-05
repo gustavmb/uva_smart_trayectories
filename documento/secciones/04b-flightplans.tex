@@ -1,0 +1,141 @@
+\section{Perfilado de FLIGHTPLANS}
+\label{sec:perfil-flightplans}
+
+\subsection{Caracterización de la fuente}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Aspecto} & \textbf{Descripción} \\
+\midrule
+Contenido & Planes de vuelo (tramos) con horas planificadas y reales de salida y llegada \\
+Procedencia & Fuente de datos del ámbito FlightPlanning.sky, externa al Data Lake, que proporciona diariamente los planes de los vuelos realizados a nivel internacional \\
+Formato & CSV con cabecera, separador \ruta{,}, un tramo por fila \\
+Ubicación & \ruta{landing/flightplans/flights_AAAA-MM-DD.csv} (HDFS) \\
+Ficheros & 2: \ruta{flights_2023-11-13.csv} (15\,792 filas, 1,1~MB) y \ruta{flights_2023-11-14.csv} (13\,763 filas, 0,97~MB) \\
+Actualización & Publicación diaria, un fichero por día; en el Data Lake la carga es manual \\
+Granularidad & Un vuelo (tramo origen-destino) por fila \\
+\bottomrule
+\end{tabularx}
+\caption{Caracterización de FLIGHTPLANS.}
+\end{table}
+
+Metadatos técnicos y de negocio:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Campo} & \textbf{Tipo (propuesto)} & \textbf{Significado} \\
+\midrule
+\ruta{aerolinea} & string & Código ICAO de la aerolínea (3 letras) \\
+\ruta{origen} & string & Código ICAO del aeropuerto de origen \\
+\ruta{destino} & string & Código ICAO del aeropuerto de destino \\
+\ruta{callsign} & string & Indicativo del vuelo (3--7 caracteres) \\
+\ruta{icao24} & string & Dirección ICAO de 24 bits de la aeronave (6 hex); clave de enlace con MESSAGES \\
+\ruta{salida_plan} & bigint & Hora de salida planificada (epoch, segundos, UTC) \\
+\ruta{salida} & bigint & Hora de salida real (epoch, UTC) \\
+\ruta{llegada_plan} & bigint & Hora de llegada planificada (epoch, UTC) \\
+\ruta{llegada} & bigint & Hora de llegada real (epoch, UTC) \\
+\bottomrule
+\end{tabularx}
+\caption{Campos de FLIGHTPLANS.}
+\end{table}
+
+\textit{Nota:} en la copia local de trabajo, estos CSV estaban en una carpeta llamada \ruta{messages} y los JSON de OpenSky en \ruta{flightplans} (nombres cruzados). En HDFS la organización es la correcta.
+
+\subsection{Perfilado estadístico}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}X l l@{}}
+\toprule
+\textbf{Métrica} & \textbf{2023-11-13} & \textbf{2023-11-14} \\
+\midrule
+Filas & 15\,792 & 13\,763 \\
+Rango \ruta{salida_plan} (UTC) & 13/11 00:05 $\rightarrow$ 14/11 15:00 & 14/11 00:00 $\rightarrow$ 15/11 00:52 \\
+Rango \ruta{llegada} (UTC) & 13/11 00:29 $\rightarrow$ 14/11 18:47 & 14/11 00:39 $\rightarrow$ 15/11 12:42 \\
+Aerolíneas distintas & 324 & 317 \\
+Orígenes distintos & 596 & 596 \\
+Destinos distintos & 612 & 575 \\
+\ruta{callsign} distintos & 15\,557 & 13\,528 \\
+\ruta{icao24} distintos & 4\,016 & 3\,745 \\
+Duración planificada (h): media / mediana / máx. & 2,52 / 1,57 / 17,92 & 2,61 / 1,52 / 17,78 \\
+Retraso de salida (min): media / mediana & 8,2 / 5 & 5,3 / 3 \\
+Retraso de salida (min): mín. / máx. & $-130$ / 1\,050 & $-240$ / 297 \\
+Aerolíneas más frecuentes & RYR (2\,562), DLH (2\,139), AFR (752) & DLH (2\,006), RYR (1\,428), AFR (714) \\
+Aeropuertos de origen más frecuentes & EDDF, EDDM, EGLL, EHAM, LFPG & EDDF, EDDM, EGLL, EHAM, LFPG \\
+\bottomrule
+\end{tabularx}
+\caption{Estadísticas descriptivas de FLIGHTPLANS por fichero.}
+\end{table}
+
+Densidad (\% de valores no nulos):
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}X l l@{}}
+\toprule
+\textbf{Campo} & \textbf{13/11} & \textbf{14/11} \\
+\midrule
+\ruta{aerolinea} & 98,5\,\% & 98,1\,\% \\
+\ruta{origen} & 100\,\% (1 nulo) & 100\,\% \\
+\ruta{destino}, \ruta{callsign}, 4 campos de tiempo & 100\,\% & 100\,\% \\
+\ruta{icao24} & 74,3\,\% & 77,1\,\% \\
+\bottomrule
+\end{tabularx}
+\caption{Densidad de los campos de FLIGHTPLANS.}
+\end{table}
+
+Selectividad de \ruta{callsign}: 98,5\,\% (13/11) y 98,3\,\% (14/11). No es clave única: 214 callsigns aparecen en más de un tramo el 13/11.
+
+\subsection{Evaluación de la calidad}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}r >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{2.6cm} l@{}}
+\toprule
+\textbf{\#} & \textbf{Anomalía} & \textbf{13/11} & \textbf{14/11} & \textbf{Gravedad} \\
+\midrule
+1 & \ruta{icao24} ausente (impide enlazar con MESSAGES) & 4\,060 (25,7\,\%) & 3\,145 (22,9\,\%) & Alta \\
+2 & \ruta{aerolinea} ausente (suele ser matrícula, p.~ej. \ruta{PHUZI}, \ruta{OOTBB}; aviación general) & 231 & 268 & Media \\
+3 & \ruta{aerolinea} no encontrada en AIRLINES (por código ICAO) & 1\,736 filas (116 códigos) & 1\,529 filas (111 códigos) & Media \\
+4 & \ruta{origen} no encontrado en AIRPORTS & 166 filas (33 códigos) & 150 filas (31) & Media \\
+5 & \ruta{destino} no encontrado en AIRPORTS & 170 filas (37 códigos) & 150 filas (28) & Media \\
+6 & Filas duplicadas exactas & 6 & 14 & Baja \\
+7 & Misma clave (\ruta{callsign}, \ruta{origen}, \ruta{destino}, \ruta{salida_plan}) repetida & 10 & 17 & Baja \\
+8 & \ruta{origen} = \ruta{destino} & 7 & 13 & Media \\
+9 & \ruta{origen} nulo & 1 & 0 & Media \\
+10 & \ruta{llegada} < \ruta{salida} (incoherencia temporal) & 1 (UAE4PV: salida real $\sim$16~h posterior a la llegada real) & 0 & Media \\
+11 & Retrasos extremos (hasta 1\,050 min) o adelantos (hasta $-240$ min) & presentes & presentes & Baja \\
+12 & Solape entre ficheros: vuelos de 14/11 aparecen en el fichero de 13/11 y viceversa & 5 filas con salida plan en 14/11 & 4 coincidencias por clave & Baja \\
+\bottomrule
+\end{tabularx}
+\caption{Anomalías de calidad detectadas en FLIGHTPLANS.}
+\end{table}
+
+Otras observaciones:
+\begin{itemize}
+  \item \ruta{salida_plan} $\leq$ \ruta{llegada_plan} se cumple en el 100\,\% de las filas.
+  \item Todos los \ruta{callsign} empiezan por el código de aerolínea cuando este existe (0 discrepancias).
+  \item Los códigos ICAO de aerolínea de FLIGHTPLANS no coinciden con AIRLINES en $\sim$11\,\% de las filas (AIRLINES: 1\,172 filas, 216 sin IATA, 2 ICAO duplicados).
+\end{itemize}
+
+\subsection{Decisiones de tratamiento}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{3.3cm} X@{}}
+\toprule
+\textbf{Campo} & \textbf{Aporta al smart data} & \textbf{Decisión} \\
+\midrule
+\ruta{aerolinea} & Aerolínea operadora del vuelo & Conservar; si es nulo, intentar derivarlo del prefijo de \ruta{callsign}; si no, \ruta{NULL}. Enlazar con AIRLINES por ICAO y marcar los no encontrados \\
+\ruta{origen}, \ruta{destino} & Aeropuertos del vuelo & Conservar; validar contra AIRPORTS; descartar o marcar filas con \ruta{origen} nulo o \ruta{origen} = \ruta{destino} \\
+\ruta{callsign} & Identificador del vuelo y enlace con MESSAGES & Conservar; normalizar (\textit{trim}, mayúsculas) \\
+\ruta{icao24} & Enlace con la aeronave en MESSAGES & Conservar; si es nulo, intentar recuperarlo por \ruta{callsign} desde otros tramos o desde MESSAGES; si no es posible, el vuelo no podrá reconstruirse (excluir de trayectorias) \\
+\ruta{salida_plan}, \ruta{llegada_plan} & Horario planificado & Convertir epoch $\rightarrow$ timestamp UTC \\
+\ruta{salida}, \ruta{llegada} & Horario real & Convertir epoch $\rightarrow$ timestamp UTC; descartar o marcar filas con \ruta{llegada} < \ruta{salida} \\
+(fila completa) & Un vuelo por registro & Eliminar duplicados exactos y por clave; unir ambos ficheros y resolver el solape entre ellos \\
+\bottomrule
+\end{tabularx}
+\caption{Decisiones de tratamiento por campo en FLIGHTPLANS.}
+\end{table}
+
+Criterio de retrasos extremos: conservarlos, ya que son vuelos reales; solo se marcarán.

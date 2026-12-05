@@ -1,0 +1,112 @@
+% ==============================================================================
+% Memoria.tex -- Documento principal. Compilar con `make documento`.
+% Cada sección vive en su propio fichero dentro de `secciones/`.
+% ==============================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric}
+\PassOptionsToPackage{obeyspaces}{url}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{uvaCarmesi}{HTML}{C6114C}
+\definecolor{grisCabecera}{HTML}{F2F3F5}
+\definecolor{textoGris}{HTML}{4A5058}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\setlist[itemize]{leftmargin=1.5em, itemsep=2pt, topsep=3pt}
+\setlist[enumerate]{leftmargin=1.6em, itemsep=2pt, topsep=3pt}
+\addto\captionsspanish{\renewcommand{\tablename}{Tabla}}
+\urlstyle{tt}
+\newcommand{\ruta}[1]{{\small\path{#1}}}
+
+\lstset{basicstyle=\ttfamily\scriptsize, breaklines=true, frame=single,
+  backgroundcolor=\color{grisCabecera}, rulecolor=\color{textoGris}}
+
+\input{../comun/metadatos}
+
+\hypersetup{
+  pdftitle={\tituloproyecto},
+  pdfauthor={\integranteA; \integranteB},
+  pdfsubject={\asignatura}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{textoGris}\titulocorto}
+\fancyhead[R]{\small\color{textoGris}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\begin{document}
+
+% ================================ PORTADA ====================================
+\thispagestyle{empty}
+
+\begin{flushleft}
+  \includegraphics[height=1.1cm]{../comun/logo-eii-uva.png}
+\end{flushleft}
+\vspace{0.5cm}
+
+\noindent
+{\renewcommand{\arraystretch}{1.35}%
+\begin{tabular}{|>{\raggedleft\arraybackslash}p{3.0cm}|p{\dimexpr\textwidth-3.0cm-4\tabcolsep-3\arrayrulewidth\relax}|}
+\hline
+\multicolumn{2}{|p{\dimexpr\textwidth-2\tabcolsep-2\arrayrulewidth\relax}|}{\cellcolor{grisCabecera}\textbf{\asignatura}} \\
+\hline
+Tipo & \tipodoc \\
+\hline
+Título & \textbf{\tituloproyecto} \\
+\hline
+Integrantes & \begin{minipage}[t]{\linewidth}\begin{itemize}[nosep, leftmargin=1.2em]\item \integranteA \item \integranteB\end{itemize}\end{minipage} \\
+\hline
+Fecha & \fechadoc \\
+\hline
+Versiones & \versionesdoc \\
+\hline
+Resumen & \resumenproyecto \\
+\hline
+Palabras clave & \palabrasclave \\
+\hline
+\end{tabular}%
+}
+
+\clearpage
+
+\tableofcontents
+\medskip
+{\color{textoGris}\hrule height 0.4pt}
+\bigskip
+
+\input{secciones/01-contexto}
+\input{secciones/02-datalake}
+\input{secciones/03-dominio}
+\input{secciones/04a-airlines-airports}
+\input{secciones/04b-flightplans}
+\input{secciones/04c-messages}
+\input{secciones/05a-modelo-logico}
+\input{secciones/05b-pipeline}
+
+\clearpage
+\addcontentsline{toc}{section}{\refname}
+\bibliographystyle{unsrt}
+\bibliography{referencias}
+
+\end{document}
