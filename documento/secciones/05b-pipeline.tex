@@ -1,9 +1,9 @@
-\section{Diseño del pipeline de transformación}
+\subsection{Diseño del proceso}
 \label{sec:pipeline}
 
-\emph{Supuesto:} las estructuras destino (smart data) son las del modelo lógico de la sección 5a (responsable: Diego): \ruta{AIRLINE}, \ruta{AIRPORT}, \ruta{FLIGHT} y \ruta{TRAJECTORY_POINT} (punto 4D: instante, latitud, longitud y altitud). Los nombres de tablas y campos deberán ajustarse cuando se cierre dicho modelo.
+El diseño transforma las cuatro fuentes de Landing en las tablas \campo{AIRLINE}, \campo{AIRPORT}, \campo{FLIGHT} y \campo{TRAJECTORY_POINT} de la sección~\ref{sec:modelo-logico}. Las etapas separan normalización, integración, reconstrucción y publicación. Las comprobaciones de calidad quedan asociadas a la ejecución en Work.
 
-\subsection{Etapas del pipeline}
+\subsubsection{Etapas del pipeline}
 \begin{table}[H]
 \centering\small
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm} l >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{2.8cm} X@{}}
@@ -11,17 +11,17 @@
 \textbf{Etapa} & \textbf{Zona} & \textbf{Entrada} & \textbf{Salida} & \textbf{Objetivo} \\
 \midrule
 E0. Ingesta & landing & Fuentes originales & Raw data inmutable & Cargar CSV y JSON en HDFS sin modificarlos \\
-E1. Normalización por fuente & work & landing (4 fuentes) & \ruta{work/.../airlines}, \ruta{airports}, \ruta{flightplans}, \ruta{messages} & Dar estructura, tipos y limpieza a cada fuente \\
-E2. Integración & work & Salidas de E1 & \ruta{work/.../trayectorias} & Enlazar vuelos con mensajes y con catálogos \\
-E3. Construcción del smart data & work & Salida de E2 & Tablas finales & Generar \ruta{FLIGHT} y \ruta{TRAJECTORY_POINT} y aplicar restricciones \\
+E1. Normalización por fuente & work & landing (4 fuentes) & \campo{work/.../}\newline \campo{airlines}, \campo{airports}, \campo{flightplans}, \campo{messages} & Dar estructura, tipos y limpieza a cada fuente \\
+E2. Integración & work & Salidas de E1 & \campo{work/.../}\newline \campo{trayectorias} & Enlazar vuelos con mensajes y con catálogos \\
+E3. Construcción del smart data & work & Salida de E2 & Tablas finales & Generar \campo{FLIGHT} y \campo{TRAJECTORY_POINT} y aplicar restricciones \\
 E4. Validación y publicación & gold & Salida de E3 & Smart data final & Verificar integridad y publicar \\
 \bottomrule
 \end{tabularx}
 \caption{Etapas del pipeline.}
 \end{table}
 
-\subsection{Operaciones por etapa}
-\paragraph{E1. Normalización por fuente}
+\subsubsection{Operaciones por etapa}
+\paragraph{E1. Normalización por fuente} Las incidencias de cada fuente se registran en Work con su procedencia.
 
 \begin{table}[H]
 \centering\small
@@ -29,41 +29,53 @@ E4. Validación y publicación & gold & Salida de E3 & Smart data final & Verifi
 \toprule
 \textbf{Fuente} & \textbf{Operaciones} \\
 \midrule
-AIRLINES & Asignar cabecera \ruta{(nombre, iata, icao)}; \textit{trim}; vacío $\rightarrow$ \ruta{NULL}; eliminar los 2 ICAO duplicados \\
-AIRPORTS & Asignar cabecera \ruta{(nombre, iata, icao, lat, lon, pais, alt)}; convertir tipos; validar rangos de latitud y longitud \\
-FLIGHTPLANS & Unir los 2 ficheros; convertir epoch $\rightarrow$ timestamp UTC; eliminar duplicados exactos y por clave (\ruta{callsign}, \ruta{origen}, \ruta{destino}, \ruta{salida_plan}); descartar filas con \ruta{origen} nulo, \ruta{origen} = \ruta{destino} o \ruta{llegada} < \ruta{salida}; derivar \ruta{aerolinea} del prefijo del \ruta{callsign} si es nula \\
-MESSAGES & Desaplanar \ruta{states} a una fila por estado con nombres de campo y \ruta{snapshot_time}; \textit{trim} del \ruta{callsign} y vacío $\rightarrow$ \ruta{NULL}; convertir epoch $\rightarrow$ timestamp UTC; descartar \ruta{sensors}, \ruta{squawk}, \ruta{spi}, \ruta{position_source} y \ruta{last_contact}; descartar estados sin posición; eliminar duplicados por (\ruta{icao24}, \ruta{time_position}); marcar con un indicador de calidad las altitudes < 0 o > 15\,000~m y las velocidades > 350~m/s \\
+AIRLINES & Asignar los campos \ruta{nombre}, \ruta{iata} e \ruta{icao}; recortar espacios y pasar los códigos a mayúsculas. Convertir IATA vacío a nulo. Mantener AWK y KQA en Work hasta verificar su correspondencia. \\
+AIRPORTS & Asignar los siete campos. Normalizar códigos, validar unicidad, tipar coordenadas, comprobar rangos y marcar los códigos y países que requieren revisión según la sección~\ref{sec:perfil-catalogos}. \\
+FLIGHTPLANS & Unir los dos ficheros, conservar su procedencia y convertir epoch a UTC. Consolidar filas idénticas. Agrupar por la clave candidata del tramo y separar conflictos. Marcar extremos iguales y aislar los intervalos reales invertidos. \\
+MESSAGES & Expandir \ruta{states} en filas y conservar \ruta{snapshot_time}, \ruta{last_contact} y posición en la fuente para control. Normalizar transpondedor e indicativo. Separar estados sin tiempo o coordenadas. Registrar altitudes y velocidades atípicas sin modificarlas. \\
 \bottomrule
 \end{tabularx}
 \caption{Operaciones de la etapa E1 por fuente.}
 \end{table}
 
+\Needspace{8\baselineskip}
+En MESSAGES se validan transpondedor, instantes, coordenadas y estado en tierra. Se marcan las posiciones con más de 60~s de antigüedad. Para cada par (\ruta{icao24}, \ruta{time_position}) se consolidan las observaciones idénticas del mismo instante de captura y se ordenan las restantes por estos criterios:
+\begin{enumerate}
+  \item Preferir una observación con al menos una altitud finita, geométrica o barométrica.
+  \item Dar un punto por cada campo informado y válido: \ruta{callsign}, velocidad horizontal, velocidad vertical y track. Elegir la mayor puntuación.
+  \item En caso de empate, elegir el menor desfase no negativo entre captura y posición. Si persiste el empate y las observaciones discrepan en coordenadas, estado en tierra o algún campo válido presente en ambas, registrar el conflicto en Work. Si son compatibles, elegir por ruta, número de línea e índice del estado, en orden ascendente.
+\end{enumerate}
+
+\Needspace{4\baselineskip}
 \paragraph{E2. Integración}
 \begin{enumerate}
-  \item Filtrar FLIGHTPLANS a la ventana temporal de MESSAGES (13/11 21:10 -- 14/11 01:01 UTC).
-  \item Unir FLIGHTPLANS y MESSAGES por \ruta{icao24} y por la ventana \ruta{salida}--\ruta{llegada} del vuelo.
-  \item Si \ruta{icao24} es nulo, intentar recuperarlo por \ruta{callsign} desde MESSAGES; si no es posible, excluir el vuelo (la causa se registra en un informe de rechazos).
-  \item Enlazar \ruta{aerolinea} con AIRLINES (por ICAO) y \ruta{origen}/\ruta{destino} con AIRPORTS (por ICAO); los no encontrados se marcan, sin descartar el vuelo.
+  \item Enriquecer ambos extremos con el catálogo internacional y aplicar la lista del piloto de la sección~\ref{sec:contexto}. Seleccionar tramos cuyo origen o destino figure en la lista. Para una prueba de integración se puede ejecutar con \ruta{LEMD} como único código. Registrar cruces ausentes y ambiguos en Work.
+  \item Seleccionar tramos cuyo intervalo se solape con la ventana de snapshots (13/11/2023 21:10:07 a 14/11/2023 01:01:36 UTC). Usar el intervalo real declarado cuando esté ordenado y completo, y el planificado cuando falte un extremo real. Los intervalos reales invertidos quedan en revisión. El solape admite vuelos iniciados antes de la ventana o terminados después.
+  \item Para enlazar un estado, exigir que \ruta{time_position} pertenezca a la intersección del intervalo del tramo y la ventana disponible. Con \ruta{icao24} conocido, exigir coincidencia de transpondedor y compatibilidad del callsign cuando se informe. Un indicativo ausente admite asociación solo si queda un tramo candidato.
+  \item Si falta \ruta{icao24} en el plan, obtener candidatos por indicativo y ventana. Aceptar la recuperación solo si hay un único transpondedor consistente y cada estado queda vinculado a un único tramo. En caso de solape de candidatos, registrar ambigüedad. La pertenencia de un identificador a ambas fuentes sirve como diagnóstico de cobertura, con independencia de que exista un cruce temporal.
 \end{enumerate}
 
 \paragraph{E3. Construcción del smart data}
 \begin{enumerate}
-  \item \ruta{FLIGHT}: una fila por vuelo, con identificador (\ruta{flight_id}), aeronave, aerolínea, aeropuertos y horarios planificados y reales.
-  \item \ruta{TRAJECTORY_POINT}: una fila por posición, asociada a su \ruta{flight_id}, ordenada por instante, con latitud, longitud, altitud (\ruta{geo_altitude}, con \ruta{baro_altitude} de respaldo), velocidad, rumbo y velocidad vertical.
-  \item Recortar los puntos de cada vuelo a la ventana \ruta{salida}--\ruta{llegada}.
-  \item Catálogos \ruta{AIRLINE} y \ruta{AIRPORT} a partir de las salidas de E1.
+  \item \campo{TRAJECTORY_POINT}: asignar el identificador de punto y conservar los instantes de posición y captura, latitud, longitud, altitud, origen de la altitud, velocidades, track y estado en tierra. Usar altitud geométrica si está disponible y barométrica en su defecto. Conservar en Work los estados sin ninguna de las dos altitudes.
+  \item \campo{FLIGHT}: agrupar por tramo, ordenar por instante y exigir dos puntos válidos en tiempos distintos. Calcular extremos, fracción respecto al intervalo completo de E2 y mayor salto entre puntos. Marcar \ruta{cobertura_parcial} si el primer punto es posterior al inicio o el último es anterior al fin de ese intervalo. Usar extremos coherentes de FLIGHTPLANS y, si faltan, aproximarlos con los observados. Registrar la procedencia.
+  \item \campo{AIRLINE} y \campo{AIRPORT}: generar los catálogos de E1 con claves unívocas. Publicar tramos solo si ambos aeropuertos y la aerolínea están resueltos. Los demás tramos quedan en Work con el motivo de exclusión.
 \end{enumerate}
 
+\Needspace{16\baselineskip}
 \paragraph{E4. Validación y publicación}
 \begin{itemize}
-  \item Integridad referencial: todo \ruta{TRAJECTORY_POINT} tiene su \ruta{FLIGHT}; todo \ruta{FLIGHT} tiene su \ruta{AIRLINE} y sus \ruta{AIRPORT} (o está marcado).
-  \item Unicidad de claves: \ruta{flight_id}; (\ruta{flight_id}, instante) en los puntos.
-  \item Rangos válidos de latitud, longitud, altitud y tiempo.
-  \item Recuentos por etapa (entrada, salida y rechazos) como control de calidad.
-  \item Publicar en \ruta{gold} como tablas Hive externas sobre Parquet (\ruta{TRAJECTORY_POINT} particionada por fecha).
+  \item Verificar claves de catálogo, \ruta{flight_id}, \ruta{point_id} y unicidad de (\ruta{flight_id}, instante). Comprobar cada referencia de punto a vuelo y de vuelo a sus catálogos.
+  \item Verificar coordenadas, finitud de valores, orden de posición y captura, extremos temporales, marca de origen de la altitud y fechas de partición. Comprobar el mínimo de dos instantes, la fracción en $[0,1]$ y un hueco máximo positivo dentro de la amplitud observada.
+  \item Registrar por etapa entradas, duplicados consolidados, filas fuera del ámbito, rechazos y salidas. En la expansión de MESSAGES se registra tanto la unidad de captura como la de estado. Los casos con varios problemas se identifican con una causa principal y marcas adicionales.
+  \item Escribir las tablas validadas en Parquet en \ruta{gold} y registrarlas como tablas externas de Hive. Particionar \campo{FLIGHT} y \campo{TRAJECTORY_POINT} por \ruta{fecha} y registrar la versión de entradas y reglas de la publicación.
 \end{itemize}
 
-\subsection{Diagrama (logical datamap)}
+\paragraph{Selección para evaluar la ETA.}
+Para evaluar la ETA se seleccionan de Gold los vuelos con una llegada de referencia validada. Para cada instante de predicción se recuperan de Work las observaciones asociables al tramo y capturadas hasta ese instante. Sobre ellas se aplica el desempate de E1 y se calculan el recuento, la amplitud y el mayor hueco. Work conserva las variantes de captura previas a la selección de E1 para poder repetir este cálculo. Las llegadas aproximadas se analizan por separado. Los umbrales mínimos de observación se fijarán al comprobar los resultados de la reconstrucción.
+
+\Needspace{35\baselineskip}
+\subsubsection{Diagrama (logical datamap)}
 \begin{figure}[H]
 \centering
 \resizebox{\textwidth}{!}{%
@@ -82,13 +94,13 @@ MESSAGES & Desaplanar \ruta{states} a una fila por estado con nombres de campo y
 \node[src, below=of a2] (a3) {flights\_*.csv};
 \node[src, below=of a3] (a4) {OpenSky.*.json};
 % E1
-\node[stg, right=1.6cm of a1] (b1) {E1 airlines\\cabecera, \textit{trim}, nulos, sin duplicados};
+\node[stg, right=1.6cm of a1] (b1) {E1 airlines\\tipos, nulos, colisiones ICAO};
 \node[stg, right=1.6cm of a2] (b2) {E1 airports\\cabecera, tipos, rangos};
 \node[stg, right=1.6cm of a3] (b3) {E1 flightplans\\unir ficheros, epoch a UTC,\\sin duplicados, filtros};
-\node[stg, right=1.6cm of a4] (b4) {E1 messages\\desaplanar \textit{states}, epoch a UTC,\\limpieza, sin posici\'on descartado};
+\node[stg, right=1.6cm of a4] (b4) {E1 messages\\desaplanar \textit{states}, epoch a UTC,\\limpieza, sin posici\'on a rechazos};
 % E2, E3, E4 (columna)
-\node[stg, right=1.0cm of b1] (c) {E2 integraci\'on\\ventana temporal, \textit{join} icao24,\\enlace con cat\'alogos};
-\node[stg, below=0.6cm of c] (d) {E3 construcci\'on\\FLIGHT + TRAJECTORY\_POINT};
+\node[stg, right=1.0cm of b1] (c) {E2 integración\\catálogos y lista del piloto,\\intervalo, icao24 y callsign};
+\node[stg, below=0.6cm of c] (d) {E3 construcción\\tramos, puntos y cobertura};
 \node[stg, below=0.6cm of d] (v) {E4 validaci\'on\\integridad y rangos};
 % Salidas (gold)
 \node[dst, right=1.0cm of c] (g1) {AIRLINE};
@@ -120,3 +132,18 @@ MESSAGES & Desaplanar \ruta{states} a una fila por estado con nombres de campo y
 \caption{Logical datamap del pipeline de transformación.}
 \label{fig:datamap}
 \end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Entrada} & \textbf{Operación y condición} & \textbf{Salida} \\
+\midrule
+AIRLINES\newline AIRPORTS & Normalizar y validar códigos. Exigir un candidato por código en el cruce. & Catálogos de Gold y referencias \campo{aerolinea_icao}, \campo{origen}, \campo{destino} de \campo{FLIGHT}. \\
+FLIGHTPLANS & Consolidar el tramo, validar secuencia temporal y resolver el enlace. Derivar la fecha de la salida planificada. & \campo{FLIGHT}: clave, indicativo, transpondedor, horarios planificados, referencias y partición. \\
+MESSAGES & Desaplanar, tipar posición, resolver repeticiones y asociar un tramo por identificadores e intervalo. & \campo{TRAJECTORY_POINT}: clave, estados 4D, tiempos de posición y captura, y origen de altitud. \\
+Puntos asociados & Agrupar por tramo, ordenar y exigir dos instantes. Calcular extremos, fracción del intervalo y mayor hueco. & Cobertura de \campo{FLIGHT} y referencias aproximadas con su marca cuando proceda. \\
+\bottomrule
+\end{tabularx}
+\caption{Correspondencia entre fuentes, transformaciones y campos de salida.}
+\end{table}

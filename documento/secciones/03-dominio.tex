@@ -1,5 +1,45 @@
 \section{Modelado de dominio}
+\label{sec:dominio}
 
 \subsection{Modelo conceptual}
+El modelo distingue el vuelo como operación de un tramo y la trayectoria como reconstrucción de su parte observada. Un plan puede no dar lugar a una trayectoria si queda fuera de la cobertura. Cada trayectoria corresponde a una aeronave identificada por la dirección del transpondedor. Origen y destino son dos roles de la misma entidad Aeropuerto. La figura~\ref{fig:dominio} adapta el modelo de clase~\cite{ciclo} a los identificadores y la cobertura de las fuentes de SmarTrajectories.
 
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  entidad/.style={draw=uvaCarmesi,rounded corners=2pt,fill=grisCabecera,minimum width=3cm,minimum height=0.9cm,font=\small\bfseries},
+  relacion/.style={draw=textoGris,thick}, every node/.append style={font=\small}]
+\node[entidad] (op) at (-5,2.7) {Aerolínea};
+\node[entidad] (v) at (0,2.7) {Vuelo};
+\node[entidad] (p) at (5,2.7) {Aeropuerto};
+\node[entidad] (a) at (-5,0) {Aeronave};
+\node[entidad] (t) at (0,0) {Trayectoria};
+\node[entidad] (e) at (5,0) {Vector de estado};
+\draw[relacion] (op.east)--node[above]{opera}node[below]{0..1 : 0..*}(v.west);
+\draw[relacion] (v.east) to[bend left=27] node[above]{origen (0..* : 1)} (p.west);
+\draw[relacion] (v.east) to[bend right=27] node[below]{destino (0..* : 1)} (p.west);
+\draw[relacion] (a.east)--node[above]{identifica}node[below]{1 : 0..*}(t.west);
+\draw[relacion] (v.south)--node[right]{1 : 0..1}(t.north);
+\draw[relacion] (t.east)--node[above]{contiene}node[below]{1 : 2..*}(e.west);
+\end{tikzpicture}
+\caption{Entidades y relaciones del dominio.}
+\label{fig:dominio}
+\end{figure}
+
+Cada vuelo tiene un origen y un destino identificados y, durante el análisis, puede carecer de aerolínea resuelta. Cada aeropuerto y cada aerolínea pueden estar asociados a varios vuelos. Cada trayectoria aceptada pertenece a un vuelo y a una aeronave, y contiene al menos dos vectores de instantes distintos. Cada vector aceptado se asigna a una sola trayectoria. Para la publicación en Gold se exige el enriquecimiento de ambos aeropuertos y de la aerolínea. Los casos sin resolver se conservan en Work con su motivo.
+
+\Needspace{12\baselineskip}
 \subsection{Diccionario de datos}
+\begin{longtable}{@{}p{2.6cm}p{5.5cm}p{\dimexpr\textwidth-8.1cm-4\tabcolsep\relax}@{}}
+\toprule
+\textbf{Entidad} & \textbf{Atributos y dominio} & \textbf{Semántica y restricciones} \\
+\midrule\endhead
+Aerolínea & Código ICAO (3 letras), nombre (texto), IATA (2 caracteres alfanuméricos, opcional). & El ICAO identifica la entrada una vez resueltas las colisiones. Nombre e IATA pueden repetirse. \\
+Aeropuerto & Código de catálogo (4 caracteres), nombre y país (texto), IATA (3 letras, opcional), latitud y longitud (reales, opcionales). & Código único por catálogo. Se registra si su formato es compatible con ICAO. Las coordenadas aparecen juntas. \\
+Aeronave & Hexident (6 caracteres hexadecimales). & Identidad por transpondedor durante la operación observada. Se mantiene en minúsculas y como texto. \\
+Vuelo & Identificador (texto), callsign (texto), origen, destino y aerolínea (referencias), salida y llegada planificadas (instantes UTC). & Describe una operación concreta. El callsign se puede repetir en distintos tramos. La salida planificada debe preceder o coincidir con la llegada planificada. \\
+Trayectoria & Identificador (texto), vuelo y aeronave (referencias), extremos de referencia (instantes UTC) y su procedencia. Primer y último punto, fracción del intervalo observada (real), mayor hueco (segundos) y marca de cobertura parcial (booleana). & Los extremos de referencia pueden proceder de FLIGHTPLANS o aproximarse con la secuencia. Las trayectorias parciales se publican identificadas para interpretar su cobertura. \\
+Vector de estado & Identificador (texto), trayectoria (referencia), instantes de posición y captura (UTC), latitud, longitud, altitud y su referencia, velocidad horizontal, velocidad vertical, track y estado en tierra. & Posición, altitud y estado en tierra son obligatorios en Gold. Las velocidades y el track son opcionales. El tiempo de captura permite saber si el estado estaba disponible al predecir. \\
+\bottomrule\end{longtable}
+
+Los vectores se ordenan por el instante de posición. Las latitudes y longitudes se expresan en grados decimales (WGS84), las altitudes en metros y las velocidades en m/s~\cite{opensky}. La latitud queda en $[-90,90]$, la longitud en $[-180,180]$ y el track en $[0,360)$. La velocidad horizontal es no negativa. La altitud y la velocidad vertical pueden ser negativas. Las horas de salida y llegada de referencia siguen orden cronológico. Un extremo observado aproxima el inicio o final de la porción cubierta y se etiqueta como tal.
