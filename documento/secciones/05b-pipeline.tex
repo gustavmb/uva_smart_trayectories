@@ -60,7 +60,7 @@ MESSAGES & Desaplanar \ruta{states} a una fila por estado con nombres de campo y
   \item Unicidad de claves: \ruta{flight_id}; (\ruta{flight_id}, instante) en los puntos.
   \item Rangos válidos de latitud, longitud, altitud y tiempo.
   \item Recuentos por etapa (entrada, salida y rechazos) como control de calidad.
-  \item Publicar en \ruta{gold} en el formato que se decida tras el perfilado.
+  \item Publicar en \ruta{gold} como tablas Hive externas sobre Parquet (\ruta{TRAJECTORY_POINT} particionada por fecha).
 \end{itemize}
 
 \subsection{Diagrama (logical datamap)}

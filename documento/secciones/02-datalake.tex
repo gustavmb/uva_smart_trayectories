@@ -35,7 +35,7 @@ La organización por zonas sigue el ciclo de vida del proyecto.
 Landing & \ruta{/user/cloudera/datalake/landing} & Raw data inmutable, tal como se recibe de la fuente (CSV y JSON originales) & Poblada \\
 Work & \ruta{/user/cloudera/datalake/work/projects/trayectoria4d} & Resultados intermedios y trabajo de transformación (datos limpiados, temporales, salidas de perfilado) & Creada \\
 Gold & \ruta{/user/cloudera/datalake/gold} & Smart data final, listo para su explotación (trayectorias 4D consolidadas) & Creada \\
-Sensitive & \ruta{/user/cloudera/datalake/sensitive} & Datos con restricciones de acceso (sin definir en esta entrega) & Creada \\
+Sensitive & \ruta{/user/cloudera/datalake/sensitive} & Datos con restricciones de acceso (reservada; sin uso, todas las fuentes son públicas) & Creada \\
 \bottomrule
 \end{tabularx}
 \caption{Zonas del Data Lake.}
@@ -65,8 +65,8 @@ MESSAGES & \ruta{landing/messages/AAAA-MM-DD/OpenSky.<timestamp>.json} & JSON (O
   \item \textbf{Nomenclatura}: nombres en minúsculas; cada fuente en su propia carpeta; datos particionados por fecha (\ruta{AAAA-MM-DD}) en FLIGHTPLANS y MESSAGES.
   \item \textbf{Resultados intermedios}: se guardan en \ruta{work/projects/trayectoria4d}, en subcarpetas por fuente (\ruta{airlines}, \ruta{airports}, \ruta{flightplans}, \ruta{messages}) y una subcarpeta \ruta{trayectorias} para el resultado de integrar las fuentes; pueden eliminarse y regenerarse.
   \item \textbf{Resultados finales}: solo el smart data validado se publica en \ruta{gold}.
-  \item \textbf{Permisos}: propietario \ruta{cloudera}, permisos \ruta{rwxr-xr-x} en todas las zonas; la política de acceso de \ruta{sensitive} se definirá si llega a utilizarse.
-  \item \textbf{Formatos}: raw en formato original; el formato de intermedios y gold se decidirá tras el perfilado y el diseño del pipeline.
+  \item \textbf{Permisos}: propietario \ruta{cloudera}, permisos \ruta{rwxr-xr-x} en todas las zonas; la zona \ruta{sensitive} queda reservada y sin uso, porque todas las fuentes son públicas; si se llegara a utilizar, se restringiría a \ruta{rwxr-x---}.
+  \item \textbf{Formatos}: raw en formato original; intermedios en \ruta{work} en Parquet con compresión Snappy (CSV solo para los catálogos pequeños, AIRLINES y AIRPORTS), compatible con Hive, Impala y Spark 1.6; \ruta{gold} como tablas Hive externas sobre Parquet, con \ruta{TRAJECTORY_POINT} particionada por fecha.
 \end{itemize}
 
 \subsection{Puesta en funcionamiento y evidencias}
