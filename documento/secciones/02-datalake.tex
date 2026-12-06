@@ -24,7 +24,7 @@ Spark 1.6.0 & Procesamiento distribuido & Implementación del pipeline \\
 Distribución: \textbf{Cloudera Express 5.16.2}. Recursos de la VM: 4 CPUs, 15~GB de RAM (4~GB de swap) y 79~GB de disco (28~GB usados, 47~GB libres en \ruta{/}).
 
 \subsection{Zonas de almacenamiento}
-La organización por zonas sigue el ciclo de vida del proyecto.
+La organización por zonas sigue el ciclo de vida del proyecto y la nomenclatura de los apuntes~\cite{datalakes}.
 
 \begin{table}[H]
 \centering\small
@@ -32,10 +32,10 @@ La organización por zonas sigue el ciclo de vida del proyecto.
 \toprule
 \textbf{Zona} & \textbf{Ruta} & \textbf{Finalidad y contenido} & \textbf{Estado} \\
 \midrule
-Landing & \ruta{/user/cloudera/datalake/landing} & Raw data inmutable, tal como se recibe de la fuente (CSV y JSON originales) & Poblada \\
-Work & \ruta{/user/cloudera/datalake/work/projects/trayectoria4d} & Resultados intermedios y trabajo de transformación (datos limpiados, temporales, salidas de perfilado) & Creada \\
-Gold & \ruta{/user/cloudera/datalake/gold} & Smart data final, listo para su explotación (trayectorias 4D consolidadas) & Creada \\
-Sensitive & \ruta{/user/cloudera/datalake/sensitive} & Datos con restricciones de acceso (reservada; sin uso, todas las fuentes son públicas) & Creada \\
+Landing & \campo{/}\allowbreak{}\campo{user/}\allowbreak{}\campo{cloudera/}\allowbreak{}\campo{datalake/}\allowbreak{}\campo{landing} & Raw data inmutable, tal como se recibe de la fuente (CSV y JSON originales) & Poblada \\
+Work & \campo{/}\allowbreak{}\campo{user/}\allowbreak{}\campo{cloudera/}\allowbreak{}\campo{datalake/}\allowbreak{}\campo{work/}\allowbreak{}\campo{projects/}\allowbreak{}\campo{trayectoria4d} & Resultados intermedios y trabajo de transformación (datos limpiados, temporales, salidas de perfilado) & Creada \\
+Gold & \campo{/}\allowbreak{}\campo{user/}\allowbreak{}\campo{cloudera/}\allowbreak{}\campo{datalake/}\allowbreak{}\campo{gold} & Smart data final, listo para su explotación (trayectorias 4D consolidadas) & Creada \\
+Sensitive & \campo{/}\allowbreak{}\campo{user/}\allowbreak{}\campo{cloudera/}\allowbreak{}\campo{datalake/}\allowbreak{}\campo{sensitive} & Zona reservada para datos con acceso restringido. Sin uso en esta entrega. & Creada \\
 \bottomrule
 \end{tabularx}
 \caption{Zonas del Data Lake.}
@@ -45,14 +45,14 @@ Organización de la zona landing:
 
 \begin{table}[H]
 \centering\small
-\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{4.6cm} l l X@{}}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{4.8cm} l c >{\raggedright\arraybackslash}X@{}}
 \toprule
 \textbf{Fuente} & \textbf{Ruta} & \textbf{Formato} & \textbf{Ficheros} & \textbf{Tamaño} \\
 \midrule
-AIRLINES & \ruta{landing/airlines/airlines.csv} & CSV & 1 & $\sim$24~KB \\
-AIRPORTS & \ruta{landing/airports/airports.csv} & CSV & 1 & $\sim$203~KB \\
-FLIGHTPLANS & \ruta{landing/flightplans/flights_AAAA-MM-DD.csv} & CSV & 2 (13 y 14/11/2023) & $\sim$1,1~MB y $\sim$0,97~MB \\
-MESSAGES & \ruta{landing/messages/AAAA-MM-DD/OpenSky.<timestamp>.json} & JSON (OpenSky) & 12 (6 por día) & $\sim$100--138~MB cada uno ($\sim$1,3~GB en total) \\
+AIRLINES & \campo{landing/}\allowbreak{}\campo{airlines/}\allowbreak{}\campo{airlines.csv} & CSV & 1 & $\sim$25~KB \\
+AIRPORTS & \campo{landing/}\allowbreak{}\campo{airports/}\allowbreak{}\campo{airports.csv} & CSV & 1 & $\sim$208~KB \\
+FLIGHTPLANS & \campo{landing/}\allowbreak{}\campo{flightplans/}\allowbreak{}\campo{flights_AAAA-MM-DD.csv} & CSV & 2 & 1,14 y 0,99~MB \\
+MESSAGES & \campo{landing/}\allowbreak{}\campo{messages/}\allowbreak{}\campo{AAAA-MM-DD/}\allowbreak{}\campo{OpenSky.<timestamp>.json} & NDJSON & 12 & 1,36~GB en total \\
 \bottomrule
 \end{tabularx}
 \caption{Fuentes en la zona landing.}
@@ -62,11 +62,11 @@ MESSAGES & \ruta{landing/messages/AAAA-MM-DD/OpenSky.<timestamp>.json} & JSON (O
 \begin{itemize}
   \item \textbf{Inmutabilidad del landing}: los ficheros raw no se modifican ni se sobrescriben; cualquier corrección se hace en \ruta{work}.
   \item \textbf{Flujo unidireccional}: landing $\rightarrow$ work $\rightarrow$ gold; ninguna zona escribe hacia atrás.
-  \item \textbf{Nomenclatura}: nombres en minúsculas; cada fuente en su propia carpeta; datos particionados por fecha (\ruta{AAAA-MM-DD}) en FLIGHTPLANS y MESSAGES.
+  \item \textbf{Nomenclatura}: nombres en minúsculas. Cada fuente tiene su carpeta. FLIGHTPLANS lleva la fecha en el nombre del CSV y MESSAGES se organiza en carpetas fechadas de descarga. Los tiempos internos en UTC determinan la cobertura real.
   \item \textbf{Resultados intermedios}: se guardan en \ruta{work/projects/trayectoria4d}, en subcarpetas por fuente (\ruta{airlines}, \ruta{airports}, \ruta{flightplans}, \ruta{messages}) y una subcarpeta \ruta{trayectorias} para el resultado de integrar las fuentes; pueden eliminarse y regenerarse.
   \item \textbf{Resultados finales}: solo el smart data validado se publica en \ruta{gold}.
-  \item \textbf{Permisos}: propietario \ruta{cloudera}, permisos \ruta{rwxr-xr-x} en todas las zonas; la zona \ruta{sensitive} queda reservada y sin uso, porque todas las fuentes son públicas; si se llegara a utilizar, se restringiría a \ruta{rwxr-x---}.
-  \item \textbf{Formatos}: raw en formato original; intermedios en \ruta{work} en Parquet con compresión Snappy (CSV solo para los catálogos pequeños, AIRLINES y AIRPORTS), compatible con Hive, Impala y Spark 1.6; \ruta{gold} como tablas Hive externas sobre Parquet, con \ruta{TRAJECTORY_POINT} particionada por fecha.
+  \item \textbf{Permisos}: propietario \ruta{cloudera}, permisos \ruta{rwxr-xr-x} en todas las zonas; \ruta{sensitive} se reserva para datos que requieran un acceso restringido. Si se utiliza, se propone \ruta{rwxr-x---}.
+  \item \textbf{Formatos}: raw en formato original. En Work se propone Parquet con compresión Snappy y CSV normalizado para los catálogos pequeños (AIRLINES y AIRPORTS). Gold se organiza en tablas externas de Hive sobre Parquet. Las tablas de trayectoria se particionan por fecha UTC de salida planificada.
 \end{itemize}
 
 \subsection{Puesta en funcionamiento y evidencias}
@@ -89,7 +89,6 @@ drwxr-xr-x   - cloudera cloudera          0 2026-11-25 05:58 /user/cloudera/data
 drwxr-xr-x   - cloudera cloudera          0 2026-11-25 05:55 /user/cloudera/datalake/sensitive
 drwxr-xr-x   - cloudera cloudera          0 2026-12-05 06:16 .../work/projects/trayectoria4d
 \end{lstlisting}
-% TODO: insertar captura completa del comando.
 
 \paragraph{Evidencia 2. Ocupación por zona} (\ruta{hadoop dfs -du -h /user/cloudera/datalake/}). El raw data ocupa 1,3~GB, concentrado en MESSAGES; el resto de zonas está vacío por ahora.
 \begin{lstlisting}
@@ -98,17 +97,15 @@ drwxr-xr-x   - cloudera cloudera          0 2026-12-05 06:16 .../work/projects/t
 0      0      /user/cloudera/datalake/sensitive
 0      0      /user/cloudera/datalake/work
 \end{lstlisting}
-% TODO: insertar captura.
 
-\paragraph{Evidencia 3. Lectura de datos} (\ruta{hdfs dfs -cat .../landing/airports/airports.csv | head}). Los datos son legibles desde HDFS. \ruta{airports.csv} no tiene cabecera; sus columnas parecen ser nombre, IATA, ICAO, latitud, longitud, país y altitud (a confirmar en el perfilado).
+\paragraph{Evidencia 3. Lectura de datos.} Con \ruta{hdfs dfs -cat} y \ruta{head} se muestran las primeras filas de \ruta{landing/airports/airports.csv}. Los siete campos sin cabecera se documentan en la sección~\ref{sec:perfil-catalogos}.
 \begin{lstlisting}
 Annaba Rabah Bitat Airport,AAE,DABB,36.822220,7.809167,Algeria,16
 Aalborg Airport,AAL,EKYT,57.092781,9.849164,Denmark,10
 Al Ain International Airport,AAN,OMAL,24.261660,55.609161,United Arab Emirates,869
 \end{lstlisting}
-% TODO: insertar captura.
 
-\paragraph{Evidencia 4. Consulta desde Hive} (Hive 1.1.0). Se crea una tabla externa sobre la carpeta de landing de AIRLINES sin mover ni modificar los datos, y se consulta. \ruta{airlines.csv} tampoco tiene cabecera; sus columnas parecen ser nombre, IATA y ICAO (a confirmar en el perfilado). La tabla \ruta{airlines_raw} es solo de prueba y puede eliminarse con \ruta{DROP TABLE}, que al ser externa no borra los datos.
+\paragraph{Evidencia 4. Consulta desde Hive} (Hive 1.1.0). Se crea y consulta una tabla externa sobre la carpeta de Landing de AIRLINES. La tabla de prueba lee la fila original como texto. El perfilado de los tres campos se recoge en la sección~\ref{sec:perfil-catalogos}.
 \begin{lstlisting}
 hive> CREATE EXTERNAL TABLE airlines_raw (linea STRING)
     > LOCATION '/user/cloudera/datalake/landing/airlines';
@@ -121,7 +118,6 @@ ABX Air,GB,ABX
 Adria Airways,JP,ADR
 Time taken: 0.556 seconds, Fetched: 5 row(s)
 \end{lstlisting}
-% TODO: insertar captura.
 
 \paragraph{Evidencia 5. Hue, File Browser.} Desde la interfaz web, con el usuario \ruta{cloudera}, se navega a \ruta{/user/cloudera/datalake} y se ven las cuatro zonas con propietario \ruta{cloudera} y permisos \ruta{rwxr-xr-x} (figura~\ref{fig:hue-zonas}).
 \begin{figure}[H]

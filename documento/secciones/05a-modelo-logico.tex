@@ -1,3 +1,60 @@
-\section{Modelo lógico}
+\section{Pipeline de transformación}
+\subsection{Modelo lógico}
+\label{sec:modelo-logico}
 
-\subsection{Tablas del smart data}
+\subsubsection{Tablas del smart data}
+El diseño organiza Gold en cuatro tablas. \ruta{AIRLINE} y \ruta{AIRPORT} contienen los catálogos, \ruta{FLIGHT} representa una operación con trayectoria reconstruida y \campo{TRAJECTORY_POINT} contiene sus vectores. La aeronave se referencia por \ruta{icao24}. Vuelo y trayectoria se almacenan juntos en \ruta{FLIGHT} porque se publica una sola secuencia por tramo. Los identificadores y restricciones se verifican en la transformación antes de publicar. Se propone Parquet sobre HDFS y tablas externas para consultar los resultados.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.0cm}p{2.6cm}p{\dimexpr\textwidth-6.6cm-4\tabcolsep\relax}@{}}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Nulabilidad y significado} \\
+\midrule\endhead
+\multicolumn{3}{@{}l}{\textbf{AIRLINE}} \\*
+\campo{icao} & STRING & Obligatorio. Clave única de tres letras en el catálogo resuelto. \\
+\campo{nombre} & STRING & Obligatorio. Denominación de la aerolínea. \\
+\campo{iata} & STRING & Opcional. Dos caracteres alfanuméricos. \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{AIRPORT}} \\*
+\campo{codigo} & STRING & Obligatorio. Clave única de cuatro alfanuméricos. \\
+\campo{compatible_icao} & BOOLEAN & Obligatorio. El patrón se ajusta a cuatro letras. \\
+\campo{nombre}, \campo{pais} & STRING & Obligatorios. Descripción y etiqueta del catálogo. \\
+\campo{pais_por_revisar} & BOOLEAN & Obligatorio. Señala una etiqueta territorial que necesita revisión. \\
+\campo{iata} & STRING & Opcional. Tres letras. \\
+\campo{latitud}, \campo{longitud} & DOUBLE & Opcionales como par. Grados decimales en rangos válidos. \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{FLIGHT}} \\*
+\campo{flight_id} & STRING & Obligatorio. Clave del tramo y de su trayectoria. \\
+\campo{callsign}, \campo{icao24} & STRING & Obligatorios. Indicativo normalizado y transpondedor en hexadecimal. \\
+\campo{aerolinea_icao} & STRING & Obligatorio. Referencia a \campo{AIRLINE.icao}. \\
+\campo{origen}, \campo{destino} & STRING & Obligatorios. Referencias a \campo{AIRPORT.codigo}. \\
+\campo{salida_plan}, \campo{llegada_plan} & TIMESTAMP & Obligatorios. Instantes planificados UTC, en orden. \\
+\campo{salida_real}, \campo{llegada_real} & TIMESTAMP & Obligatorios. Extremos de referencia UTC, en orden. \\
+\campo{fuente_salida}, \campo{fuente_llegada} & STRING & Obligatorios. \ruta{FLIGHTPLANS} o \campo{EXTREMO_OBSERVADO}. \\
+\campo{primer_punto}, \campo{ultimo_punto} & TIMESTAMP & Obligatorios. Extremos UTC de la cobertura observada. \\
+\campo{fraccion_observada} & DOUBLE & Obligatorio. Duración entre primer y último punto dividida por la duración del intervalo completo del tramo usado en E2. Valor en $[0,1]$. \\
+\campo{hueco_max_s} & BIGINT & Obligatorio. Mayor separación entre puntos consecutivos de la secuencia, en segundos. \\
+\campo{cobertura_parcial} & BOOLEAN & Obligatorio. Indica si el primer o último punto deja un extremo del intervalo completo sin cubrir. \\
+\campo{fecha} & STRING & Obligatorio. Fecha UTC de la salida planificada (AAAA-MM-DD), clave de partición. \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{TRAJECTORY\_POINT}} \\*
+\campo{point_id} & STRING & Obligatorio. Clave del vector. \\
+\campo{flight_id} & STRING & Obligatorio. Referencia a \campo{FLIGHT.flight_id}. \\
+\campo{instante} & TIMESTAMP & Obligatorio. \ruta{time_position}, en UTC. Único dentro del tramo. \\
+\campo{instante_captura} & TIMESTAMP & Obligatorio. \ruta{snapshot_time} de la observación seleccionada, en UTC. Igual o posterior al instante de posición. \\
+\campo{latitud}, \campo{longitud} & DOUBLE & Obligatorios. Grados decimales WGS84. \\
+\campo{altitud_m} & DOUBLE & Obligatorio. Altitud geométrica o, si falta, barométrica. \\
+\campo{fuente_altitud} & STRING & Obligatorio. \ruta{GEOMETRICA} o \ruta{BAROMETRICA}. \\
+\campo{velocidad_ms}, \campo{velocidad_vert_ms} & DOUBLE & Opcionales. Velocidad horizontal y vertical (m/s). \\
+\campo{track_grados} & DOUBLE & Opcional. Dirección respecto al norte verdadero. \\
+\campo{en_tierra} & BOOLEAN & Obligatorio. Estado de superficie indicado por OpenSky. \\
+\campo{fecha} & STRING & Obligatorio. Fecha de partición heredada de \ruta{FLIGHT}. \\
+\bottomrule\end{longtable}
+
+Los nombres, códigos y países de los dos aeropuertos y el nombre de la aerolínea se obtienen mediante las referencias de \ruta{FLIGHT}. La consulta de una trayectoria une \ruta{FLIGHT} y \campo{TRAJECTORY_POINT} por \ruta{flight_id} y ordena los puntos por \ruta{instante}. Todo punto de un tramo hereda la misma partición aunque se observe después de medianoche.
+
+La fracción mide la amplitud temporal. Los huecos se evalúan también cuando los puntos alcanzan ambos extremos del intervalo. Gold conserva las trayectorias parciales desde dos puntos válidos en instantes distintos. Para evaluar la ETA se seleccionará un subconjunto con una llegada fiable y observaciones suficientes hasta el instante de predicción.
+
+\subsubsection{Identidad, procedencia e integridad}
+La identidad candidata de un tramo es la tupla normalizada (callsign, origen, destino, salida planificada en segundos Unix). Los duplicados exactos se consolidan y los grupos con datos contradictorios se revisan antes de asignarles un identificador. El hash SHA-256 de la tupla serializada como un array JSON compacto en UTF-8 da \ruta{flight_id}. \ruta{point_id} se calcula de la misma forma sobre (flight\_id, instante de posición en segundos Unix). Las claves se verifican tras la generación. La combinación de fecha, callsign y transpondedor resulta insuficiente: en la muestra hay 188 grupos de esa combinación que describen distintos tramos o tiempos de operación.
+
+En Work se conserva la correspondencia entre las claves publicadas y los ficheros, ordinales de plan, líneas de captura y posiciones dentro del array de estados de origen. Se conserva también el criterio de asociación, las versiones de las reglas y el motivo de cada exclusión. Las referencias faltantes, colisiones y conflictos no resueltos se contabilizan en el informe de calidad.

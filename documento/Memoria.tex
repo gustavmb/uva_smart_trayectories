@@ -18,11 +18,13 @@
 \usepackage{tabularx}
 \usepackage{longtable}
 \usepackage{float}
+\usepackage{needspace}
 \usepackage{enumitem}
 \usepackage{listings}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric}
 \PassOptionsToPackage{obeyspaces}{url}
+\usepackage{xurl}
 \usepackage[hidelinks]{hyperref}
 
 \definecolor{uvaCarmesi}{HTML}{C6114C}
@@ -31,11 +33,14 @@
 
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0.55em}
+\setlength{\emergencystretch}{2em}
+\setcounter{tocdepth}{2}
 \setlist[itemize]{leftmargin=1.5em, itemsep=2pt, topsep=3pt}
 \setlist[enumerate]{leftmargin=1.6em, itemsep=2pt, topsep=3pt}
 \addto\captionsspanish{\renewcommand{\tablename}{Tabla}}
 \urlstyle{tt}
 \newcommand{\ruta}[1]{{\small\path{#1}}}
+\newcommand{\campo}[1]{\mbox{\small\texttt{\detokenize{#1}}}}
 
 \lstset{basicstyle=\ttfamily\scriptsize, breaklines=true, frame=single,
   backgroundcolor=\color{grisCabecera}, rulecolor=\color{textoGris}}
@@ -68,7 +73,7 @@
 \noindent
 {\renewcommand{\arraystretch}{1.35}%
 \begin{tabular}{|>{\raggedleft\arraybackslash}p{3.0cm}|p{\dimexpr\textwidth-3.0cm-4\tabcolsep-3\arrayrulewidth\relax}|}
-\hline
+\noalign{\hrule height 0.8pt}
 \multicolumn{2}{|p{\dimexpr\textwidth-2\tabcolsep-2\arrayrulewidth\relax}|}{\cellcolor{grisCabecera}\textbf{\asignatura}} \\
 \hline
 Tipo & \tipodoc \\
@@ -104,7 +109,7 @@ Palabras clave & \palabrasclave \\
 \input{secciones/05a-modelo-logico}
 \input{secciones/05b-pipeline}
 
-\clearpage
+\Needspace{14\baselineskip}
 \addcontentsline{toc}{section}{\refname}
 \bibliographystyle{unsrt}
 \bibliography{referencias}

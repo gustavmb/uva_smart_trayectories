@@ -1,9 +1,66 @@
 \section{Contexto y fundamentos de negocio}
+\label{sec:contexto}
 
 \subsection{Background}
+La gestión del tráfico aéreo (ATM) necesita conocer tanto la planificación de un vuelo como su evolución. El plan aporta información sobre el origen, el destino y los horarios previstos. La vigilancia aporta observaciones fechadas de la aeronave. Al ordenar estas observaciones se obtiene una trayectoria 4D: latitud, longitud y altitud a lo largo del tiempo. La ETA se actualiza a medida que se dispone de información sobre el progreso del vuelo. Para estudiarla, hay que distinguir la hora planificada, la estimada y la tomada como referencia de llegada.
+
+FlightPlanning.sky se dedica al diseño y la optimización de planes de vuelo. Según el caso de la asignatura, su cuota de mercado ha disminuido en los últimos cinco años por la dificultad de aprovechar los datos que genera el sector. El proyecto piloto reúne planificaciones, catálogos y vigilancia OpenSky para estudiar vuelos que salen de aeropuertos españoles o llegan a ellos~\cite{descripcion}. La entrega cubre Inicio y Análisis: prepara el entorno, caracteriza el raw data y diseña el smart data y su transformación~\cite{fundamentos,ciclo}.
 
 \subsection{Problem statement}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Aspecto} & \textbf{Planteamiento} \\
+\midrule
+Situación ideal & Estimar la llegada con suficiente antelación para planificar recursos en destino y seguir el progreso del vuelo. \\
+Situación actual & La planificación, la vigilancia y los catálogos están separados. La muestra de vigilancia cubre una ventana reducida y algunas referencias son incompletas o ambiguas. \\
+Consecuencias & Una llegada poco precisa complica la coordinación en destino. En el análisis, una asociación incorrecta puede asignar observaciones a otro tramo o confundir el fin de cobertura con el aterrizaje. \\
+Propuesta & Construir una base de trayectorias 4D vinculadas a operaciones concretas, con tiempos, cobertura y procedencia suficientes para evaluar un predictor de ETA. \\
+\bottomrule
+\end{tabularx}
+\caption{Formulación del problema de negocio.}
+\end{table}
 
 \subsection{Objetivos}
+El objetivo de negocio es mejorar la fiabilidad de la ETA desde etapas tempranas del vuelo. El objetivo técnico de esta entrega es especificar la base de trayectorias y los controles necesarios para construirla.
+
+El piloto incluye Madrid-Barajas (\ruta{LEMD}), Barcelona-El Prat (\ruta{LEBL}), Palma de Mallorca (\ruta{LEPA}), Málaga-Costa del Sol (\ruta{LEMG}) y Alicante-Elche (\ruta{LEAL}). La primera prueba de integración se hará con tramos de Madrid-Barajas. La ejecución sobre la muestra completa usará el catálogo internacional para resolver ambos extremos y seleccionará los vuelos con origen o destino en la lista del piloto. La lista se mantendrá con la configuración de cada ejecución.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}p{3.1cm} X X@{}}
+\toprule
+\textbf{Objetivo} & \textbf{Criterio de éxito} & \textbf{Hipótesis técnica} \\
+\midrule
+Estimar la llegada con antelación & En una evaluación posterior, superar a la llegada planificada en error absoluto medio usando el mismo conjunto de vuelos. Como referencia docente se propone medir también si al menos el 70\,\% presenta un error inferior a 15 minutos al evaluar desde el punto medio planificado. & Los vectores observados hasta el instante de predicción aportan información sobre el retraso y el progreso del vuelo. \\
+Reconstruir vuelos a partir de vigilancia & Medir planes candidatos, tramos enlazados, trayectorias válidas y causas de exclusión. Exigir identificadores únicos y referencias válidas en Gold. & El transpondedor, el indicativo y el intervalo del tramo permiten resolver parte de las asociaciones sin multiplicar registros. \\
+Evaluar la calidad de las referencias & Informar por separado de tiempos de FLIGHTPLANS y extremos aproximados. Seleccionar de Gold los vuelos con una llegada fiable y observaciones suficientes hasta el corte. & La cobertura previa al corte permite comparar el predictor con la línea base en condiciones equivalentes. \\
+\bottomrule
+\end{tabularx}
+\caption{Objetivos, criterios de éxito e hipótesis.}
+\end{table}
+
+La evaluación usará el mismo instante de corte para todos los métodos y separará vuelos de ajuste y prueba. El error absoluto se medirá en minutos. Los datos posteriores al corte se reservan para construir la referencia y evaluar. Los objetivos de precisión se contrastarán cuando se disponga del smart data. La ventana disponible en esta entrega sirve para comprobar la integración y estudiar su cobertura.
 
 \subsection{Glosario}
+\begin{longtable}{@{}p{3.4cm}p{\dimexpr\textwidth-3.4cm-2\tabcolsep\relax}@{}}
+\toprule
+\textbf{Término} & \textbf{Significado} \\
+\midrule\endhead
+ATM & Gestión del tráfico aéreo. \\
+ETA & Hora estimada de llegada de un vuelo. \\
+Plan de vuelo & Registro de un tramo con origen, destino, identificadores y tiempos planificados. La fuente incluye también tiempos declarados de salida y llegada. \\
+Callsign & Indicativo que etiqueta al vuelo en las fuentes. Se puede reutilizar en varios tramos. \\
+ICAO e IATA & Esquemas de códigos usados en los catálogos. Los identificadores de aerolínea y aeropuerto pertenecen a dominios distintos. \\
+ICAO24 o hexident & Dirección de 24 bits del transpondedor, expresada con seis caracteres hexadecimales. \\
+ADS-B & Vigilancia dependiente automática por radiodifusión. \\
+Vector de estado & Observación fechada de la posición y, cuando se dispone de ellos, de los componentes del movimiento. \\
+Track & Dirección del desplazamiento sobre el suelo, medida desde el norte verdadero. \\
+Trayectoria 4D & Secuencia ordenada de vectores asociada a un tramo. \\
+UTC y epoch & Referencia temporal común. Las fuentes expresan los instantes como segundos desde la época Unix. \\
+Snapshot & Captura de OpenSky que agrupa estados de aeronaves. Su instante puede ser posterior al de la última posición de cada estado. \\
+Raw data y smart data & Datos originales y datos preparados para su explotación, respectivamente. \\
+HDFS & Sistema de ficheros distribuido que soporta las zonas del Data Lake. \\
+ETL & Extracción, transformación y carga de datos. \\
+\bottomrule\end{longtable}

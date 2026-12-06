@@ -1,9 +1,91 @@
-\section{Perfilado de AIRLINES y AIRPORTS}
+\section{Descubrimiento y perfilado de las fuentes}
+\subsection{AIRLINES y AIRPORTS}
+\label{sec:perfil-catalogos}
 
-\subsection{Caracterización de la fuente}
+\subsubsection{Caracterización de la fuente}
+Ambos catálogos se suministran como CSV estáticos en el Campus Virtual. Se cargaron de forma manual en las rutas indicadas en la sección~\ref{sec:datalake}. Cada fila representa una entrada del catálogo. La versión se identifica por el fichero entregado y sus bytes, ya que las fuentes carecen de fecha de extracción y versión propias. El perfilado se ejecutó localmente con el lector CSV de Python sobre la totalidad de los ficheros suministrados. Sus tamaños coinciden con los del listado de HDFS.
 
-\subsection{Perfilado estadístico}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X r r@{}}
+\toprule
+\textbf{Fuente} & \textbf{Campos en orden} & \textbf{Bytes} & \textbf{Filas} \\
+\midrule
+AIRLINES & Nombre, IATA, ICAO. Códigos textuales de longitud 2 y 3. & 24\,875 & 1\,172 \\
+AIRPORTS & Nombre, IATA, código de aeropuerto, latitud, longitud, país y elevación. Códigos de longitud 3 y 4. & 207\,549 & 2\,961 \\
+\bottomrule
+\end{tabularx}
+\caption{Catálogos suministrados. Ambos están en UTF-8, separados por comas y sin cabecera.}
+\end{table}
 
-\subsection{Evaluación de la calidad}
+Las coordenadas se interpretan en grados decimales. Los apuntes describen la elevación de AIRPORTS en pies~\cite{ciclo}. El CSV carece de metadatos de unidad y contiene valores de semántica dudosa, por lo que la elevación se reserva para revisión y queda fuera del smart data.
 
-\subsection{Decisiones de tratamiento}
+\subsubsection{Perfilado estadístico}
+La cardinalidad cuenta valores distintos presentes, la densidad es la proporción de valores no vacíos y la selectividad es la proporción de distintos entre los no vacíos. Los ausentes son cadenas vacías o compuestas solo por espacios. No se hallaron filas vacías, anchuras incorrectas ni duplicados exactos en los dos catálogos.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X r r r r@{}}
+\toprule
+\textbf{Fuente} & \textbf{Campo} & \textbf{Ausentes} & \textbf{Cardinalidad} & \textbf{Selectividad} & \textbf{Densidad} \\
+\midrule
+AIRLINES & Nombre & 0 & 1\,158 & 98,81\,\% & 100\,\% \\
+ & IATA & 215 & 902 & 94,25\,\% & 81,66\,\% \\
+ & ICAO & 0 & 1\,170 & 99,83\,\% & 100\,\% \\
+\midrule
+AIRPORTS & Nombre & 0 & 2\,959 & 99,93\,\% & 100\,\% \\
+ & IATA & 0 & 2\,961 & 100\,\% & 100\,\% \\
+ & Código de aeropuerto & 0 & 2\,961 & 100\,\% & 100\,\% \\
+ & Latitud & 0 & 2\,955 & 99,80\,\% & 100\,\% \\
+ & Longitud & 0 & 2\,958 & 99,90\,\% & 100\,\% \\
+ & País & 0 & 215 & 7,26\,\% & 100\,\% \\
+ & Elevación (texto raw) & 0 & 1\,351 & 45,63\,\% & 100\,\% \\
+\bottomrule
+\end{tabularx}
+\caption{Cardinalidad, selectividad y densidad de AIRLINES y AIRPORTS.}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}X r r r r r r@{}}
+\toprule
+\textbf{Campo} & \textbf{Válidos} & \textbf{Mín.} & \textbf{Mediana} & \textbf{Media} & \textbf{Máx.} & \textbf{Desv.} \\
+\midrule
+Latitud & 2\,961 & $-71{,}957$ & 35,759 & 27,610 & 78,928 & 27,631 \\
+Longitud & 2\,961 & $-179{,}876$ & 8,111 & 2,345 & 179,341 & 87,964 \\
+Elevación (raw) & 2\,957 & $-128$ & 258 & 913,17 & 14\,418 & 1\,626,17 \\
+\bottomrule
+\end{tabularx}
+\caption{Estadísticos sobre valores numéricos finitos. La desviación es poblacional.}
+\end{table}
+
+Las etiquetas de país más frecuentes son United States (600), Canada (186), China (155), Australia (152) y Brazil (102). Spain figura en 43 filas (1,45\,\% del catálogo). El campo IATA de AIRLINES presenta 53 códigos repetidos en 108 filas. Los códigos 4Y y S6 aparecen tres veces y los 51 restantes, dos veces.
+
+\subsubsection{Evaluación de la calidad}
+\begin{itemize}
+  \item En AIRLINES, el ICAO \ruta{AWK} aparece en Airwork y Airwork New Zealand (filas 154 y 155) y \ruta{KQA}, en Jambojet y Kenya Airways (filas 602 y 646). La unión directa por ICAO podría generar varias filas por tramo. Los 16 planes con código ambiguo de la muestra corresponden a \ruta{KQA}. El valor IATA \ruta{NA} pertenece a North American Airlines y se conserva.
+  \item En AIRPORTS, Bathurst Airport designa las entradas \ruta{YBTH} (Australia) y \ruta{CZBF} (Canadá). Santa Maria Airport designa \ruta{SBSM} (Brasil) y \ruta{LPAZ} (Portugal). La duplicidad de nombre corresponde a aeropuertos distintos.
+  \item Diez códigos de aeropuerto contienen dígitos: \ruta{VA1P}, \ruta{CAL4}, \ruta{CNM5}, \ruta{AT27}, \ruta{CKL3}, \ruta{CNE3}, \ruta{CTP9}, \ruta{CKB6}, \ruta{CSU2} y \ruta{CAC8}. Se conservan como códigos de catálogo. Los 2\,961 pares de coordenadas están dentro de los rangos geográficos.
+  \item Los registros \ruta{TUPJ}, \ruta{TIST}, \ruta{TISX} y \ruta{TUPW} tienen país \ruta{Virgin Islands} y elevación textual \ruta{British} o \ruta{Us}. La estructura sugiere que la etiqueta territorial quedó dividida. Se marca el país para revisión y la elevación tipada queda vacía. Entre las 62 elevaciones negativas, 58 valen $-1$. Su posible uso como centinela no está documentado.
+\end{itemize}
+
+\subsubsection{Decisiones de tratamiento}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}p{3.1cm} X@{}}
+\toprule
+\textbf{Campo} & \textbf{Tratamiento en Work} \\
+\midrule
+Nombre y país & Recortar espacios extremos y conservar grafía y valor original. Mantener el país reportado y registrar los cuatro casos territoriales para revisión. \\
+IATA & Tratar como texto. Convertir solo campos vacíos a nulo. Conservar IATA como atributo y validar longitud y patrón. \\
+ICAO de aerolínea & Normalizar a mayúsculas y validar tres letras. Mantener los candidatos de AWK y KQA en Work hasta disponer de una correspondencia verificable. \\
+Código de aeropuerto & Normalizar a mayúsculas y validar cuatro alfanuméricos. Marcar los códigos que contienen dígitos. Comprobar unicidad antes de enriquecer. \\
+Coordenadas y elevación & Convertir coordenadas y validar sus rangos. Registrar error de conversión para elevación textual y conservar la columna original en Landing. \\
+\bottomrule
+\end{tabularx}
+\caption{Transformaciones de los catálogos.}
+\end{table}
+
+El cruce de los 29\,555 registros de FLIGHTPLANS con AIRLINES da 26\,274 coincidencias unívocas, 499 códigos ausentes, 2\,766 códigos presentes sin coincidencia y 16 coincidencias ambiguas. En AIRPORTS hay 315 orígenes presentes sin coincidencia, un origen ausente y 320 destinos sin coincidencia. Estas cifras se obtienen antes de deduplicar o filtrar planes.
+
+Los cinco códigos del piloto seleccionan 4\,289 filas por origen o destino antes de deduplicar y enlazar con MESSAGES. Como referencia, el criterio \ruta{Spain} selecciona 5\,203 filas y el criterio \ruta{Spain} combinado con el prefijo \ruta{LE} selecciona 4\,793. En el cruce exploratorio por tiempo y transpondedor informado, la lista del piloto conserva 278 de los 336 tramos del escenario de 43 aeropuertos con catálogos resueltos y al menos dos posiciones con altitud.

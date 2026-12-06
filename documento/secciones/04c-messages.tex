@@ -1,14 +1,14 @@
-\section{Perfilado de MESSAGES}
+\subsection{MESSAGES}
 \label{sec:perfil-messages}
 
-\subsection{Caracterización de la fuente}
+\subsubsection{Caracterización de la fuente}
 \begin{table}[H]
 \centering\small
 \begin{tabularx}{\textwidth}{@{}l X@{}}
 \toprule
 \textbf{Aspecto} & \textbf{Descripción} \\
 \midrule
-Contenido & Mensajes de vigilancia ADS-B: posición, altitud, velocidad y rumbo de aeronaves en vuelo \\
+Contenido & Estados de vigilancia ADS-B: posición, altitud, velocidad y dirección de aeronaves en vuelo o en tierra \\
 Procedencia & Fuente externa al Data Lake del ámbito FlightPlanning.sky que ofrece información en streaming sobre el estado de los vuelos a nivel internacional; los datos proceden de OpenSky Network (API de estados \ruta{states/all})~\cite{opensky} \\
 Formato & JSON; cada fichero contiene varias líneas y cada línea es un \textit{snapshot} con los campos \ruta{time} (epoch) y \ruta{states} (lista de estados) \\
 Ubicación & \ruta{landing/messages/AAAA-MM-DD/OpenSky.<epoch_ms>.json} (HDFS) \\
@@ -20,7 +20,7 @@ Granularidad & Un estado de una aeronave en un instante (un array de 17 posicion
 \caption{Caracterización de MESSAGES.}
 \end{table}
 
-Las carpetas por día (\ruta{2023-11-13}, \ruta{2023-11-14}) corresponden a la fecha de captura o descarga, no al contenido: los datos cubren una única ventana continua de $\sim$3,9~h.
+Los datos abarcan unas 3,9~h entre la primera y la última captura. La fecha de la carpeta sirve para organizar la descarga. Hay 312 snapshots cuya fecha UTC interna difiere de la carpeta. Dentro de la ventana hay solapes y pausas entre capturas.
 
 Estructura de cada estado (array posicional, sin nombres de campo; nombres y significados según la documentación de la API REST de OpenSky~\cite{opensky}):
 
@@ -32,7 +32,7 @@ Estructura de cada estado (array posicional, sin nombres de campo; nombres y sig
 \midrule
 0 & \ruta{icao24} & string & Dirección ICAO de 24 bits de la aeronave (6 hex) \\
 1 & \ruta{callsign} & string & Indicativo, relleno con espacios a 8 caracteres \\
-2 & \ruta{origin_country} & string & País de registro \\
+2 & \ruta{origin_country} & string & País inferido a partir del transpondedor \\
 3 & \ruta{time_position} & int & Epoch de la última actualización de posición \\
 4 & \ruta{last_contact} & int & Epoch del último mensaje recibido \\
 5 & \ruta{longitude} & float & Longitud (grados WGS84) \\
@@ -40,7 +40,7 @@ Estructura de cada estado (array posicional, sin nombres de campo; nombres y sig
 7 & \ruta{baro_altitude} & float & Altitud barométrica (m) \\
 8 & \ruta{on_ground} & bool & En tierra \\
 9 & \ruta{velocity} & float & Velocidad sobre el suelo (m/s) \\
-10 & \ruta{true_track} & float & Rumbo (grados, 0--360) \\
+10 & \ruta{true_track} & float & Dirección sobre el suelo (grados desde el norte verdadero) \\
 11 & \ruta{vertical_rate} & float & Velocidad vertical (m/s) \\
 12 & \ruta{sensors} & int[] & Receptores que captaron el mensaje \\
 13 & \ruta{geo_altitude} & float & Altitud geométrica (m) \\
@@ -52,7 +52,8 @@ Estructura de cada estado (array posicional, sin nombres de campo; nombres y sig
 \caption{Campos de cada estado de MESSAGES.}
 \end{table}
 
-\subsection{Perfilado estadístico}
+\Needspace{16\baselineskip}
+\subsubsection{Perfilado estadístico}
 Volumen y cobertura:
 
 \begin{table}[H]
@@ -67,35 +68,44 @@ Estados por snapshot & media 7\,970 (mín. 6\,564, máx. 9\,367) \\
 Intervalo entre snapshots & mediana 6~s, media 10,7~s, máx. 264~s \\
 Aeronaves distintas (\ruta{icao24}) & 25\,084 \\
 Mensajes por aeronave & media 411, mediana 348, máx. 1\,294 \\
-Callsigns distintos & 31\,099 \\
-Países de origen distintos & 122 (EE.~UU. 67,9\,\%, Canadá 4,5\,\%, Australia 3,7\,\%, Irlanda 1,8\,\%, Reino Unido 1,7\,\%) \\
+Callsigns distintos & 31\,098 tras recortar espacios y excluir vacíos \\
+Etiquetas de país del transpondedor & 122 (EE.~UU. 67,9\,\%, Canadá 4,5\,\%, Australia 3,7\,\%, Irlanda 1,8\,\%, Reino Unido 1,7\,\%) \\
 \bottomrule
 \end{tabularx}
 \caption{Volumen y cobertura de MESSAGES.}
 \end{table}
 
-Densidad y valores nulos:
+El perfil se calcula sobre los 10\,313\,131 estados de origen, antes de deduplicar. La densidad y la selectividad siguen la definición de los catálogos. Se recorta el indicativo, se pasa a mayúsculas y se cuentan los vacíos como ausentes. Para \campo{sensors} la selectividad no se puede calcular porque todos sus valores son nulos.
 
 \begin{table}[H]
 \centering\small
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.6cm} r X@{}}
+\begin{tabularx}{\textwidth}{@{}X r r r r@{}}
 \toprule
-\textbf{Campo} & \textbf{\% nulos} & \textbf{Observación} \\
+\textbf{Campo} & \textbf{Ausentes} & \textbf{Cardinalidad} & \textbf{Selectividad} & \textbf{Densidad} \\
 \midrule
-\ruta{icao24}, \ruta{callsign}, \ruta{origin_country}, \ruta{last_contact}, \ruta{on_ground}, \ruta{true_track}, \ruta{spi}, \ruta{position_source} & 0\,\% & \ruta{position_source} = 0 en el 100\,\% \\
-\ruta{time_position}, \ruta{longitude}, \ruta{latitude} & 1,10\,\% & Sin posición en 113\,182 estados \\
-\ruta{velocity} & 0,06\,\% & \\
-\ruta{baro_altitude} & 8,95\,\% & \\
-\ruta{vertical_rate} & 8,37\,\% & \\
-\ruta{geo_altitude} & 9,27\,\% & \\
-\ruta{squawk} & 68,29\,\% & 3\,867 códigos distintos; los más frecuentes: 1000, 1200 \\
-\ruta{sensors} & 100\,\% & Siempre \ruta{null} \\
+\campo{icao24} & 0 & 25\,084 & 0,243\,\% & 100,00\,\% \\
+\campo{callsign} & 193\,796 & 31\,098 & 0,307\,\% & 98,12\,\% \\
+\campo{origin_country} & 0 & 122 & 0,001\,\% & 100,00\,\% \\
+\campo{time_position} & 113\,182 & 14\,215 & 0,139\,\% & 98,90\,\% \\
+\campo{last_contact} & 0 & 14\,152 & 0,137\,\% & 100,00\,\% \\
+\campo{longitude} & 113\,182 & 1\,490\,194 & 14,610\,\% & 98,90\,\% \\
+\campo{latitude} & 113\,182 & 686\,561 & 6,731\,\% & 98,90\,\% \\
+\campo{baro_altitude} & 922\,742 & 2\,036 & 0,022\,\% & 91,05\,\% \\
+\campo{on_ground} & 0 & 2 & $<0{,}001$\,\% & 100,00\,\% \\
+\campo{velocity} & 5\,991 & 30\,227 & 0,293\,\% & 99,94\,\% \\
+\campo{true_track} & 0 & 35\,559 & 0,345\,\% & 100,00\,\% \\
+\campo{vertical_rate} & 863\,589 & 729 & 0,008\,\% & 91,63\,\% \\
+\campo{sensors} & 10\,313\,131 & 0 & -- & 0,00\,\% \\
+\campo{geo_altitude} & 956\,369 & 2\,107 & 0,023\,\% & 90,73\,\% \\
+\campo{squawk} & 7\,042\,890 & 3\,867 & 0,118\,\% & 31,71\,\% \\
+\campo{spi} & 0 & 2 & $<0{,}001$\,\% & 100,00\,\% \\
+\campo{position_source} & 0 & 1 & $<0{,}001$\,\% & 100,00\,\% \\
 \bottomrule
 \end{tabularx}
-\caption{Densidad de los campos de MESSAGES.}
+\caption{Cardinalidad, selectividad y densidad por campo de MESSAGES.}
 \end{table}
 
-Distribuciones de valores:
+Los códigos \campo{1000} y \campo{1200} son los más frecuentes en \campo{squawk}. El campo \campo{position_source} vale 0 en todos los estados.
 
 \begin{table}[H]
 \centering\small
@@ -117,7 +127,9 @@ Latitud & $-55{,}79$ & 37,34 & 33,31 & 88,97 \\
 
 Estado en tierra: 817\,493 estados (7,9\,\%) con \ruta{on_ground} = true; 48\,333 (0,5\,\%) con \ruta{spi} = true.
 
-\subsection{Evaluación de la calidad}
+De los 10\,199\,949 estados con instante de posición y ambas coordenadas, 808\,869 carecen de las dos altitudes. De estos, 808\,452 están marcados en tierra. El criterio de altitud obligatoria reducirá especialmente la cobertura de superficie. Estos estados se conservan en Work para analizar los extremos y la cobertura.
+
+\subsubsection{Evaluación de la calidad}
 \begin{table}[H]
 \centering\small
 \begin{tabularx}{\textwidth}{@{}r X r r l@{}}
@@ -125,20 +137,20 @@ Estado en tierra: 817\,493 estados (7,9\,\%) con \ruta{on_ground} = true; 48\,33
 \textbf{\#} & \textbf{Anomalía} & \textbf{Estados} & \textbf{\%} & \textbf{Gravedad} \\
 \midrule
 1 & Sin posición (\ruta{lat}/\ruta{lon} nulos) & 113\,182 & 1,10 & Alta \\
-2 & \ruta{callsign} vacío (solo espacios) & 193\,796 & 1,88 & Alta \\
+2 & \ruta{callsign} vacío tras recortar espacios & 193\,796 & 1,88 & Alta \\
 3 & Callsign con relleno de espacios (8 caracteres) & 10\,140\,042 & 98,3 & Media \\
-4 & Duplicados por (\ruta{snapshot}, \ruta{icao24}) & 188\,940 & 1,83 & Media \\
-5 & Filas exactas duplicadas (sin \ruta{sensors}) & 141\,704 & 1,37 & Media \\
+4 & Estados excedentes al agrupar por (\ruta{snapshot_time}, \ruta{icao24}) & 188\,940 & 1,83 & Media \\
+5 & Estados excedentes idénticos dentro del mismo \ruta{snapshot_time}, sin contar \ruta{sensors} & 188\,940 & 1,83 & Media \\
 6 & Posición obsoleta: \ruta{time_position} anterior en más de 60~s al snapshot (máx. 281\,874~s) & 1\,204\,549 & 11,7 & Media \\
 7 & Altitud barométrica < 0 & 45\,123 & 0,44 & Baja \\
 8 & Altitud geométrica < 0 & 14\,164 & 0,14 & Baja \\
-9 & Altitud barométrica > 15\,000~m (no plausible para aviación comercial) & 554 & <0,01 & Media \\
+9 & Altitud barométrica > 15\,000~m (umbral de revisión) & 554 & <0,01 & Media \\
 10 & Velocidad > 350~m/s (máx. 2\,706,9~m/s) & 5\,749 & 0,06 & Media \\
-11 & En tierra con altitud > 0 & 7\,587 & 0,07 & Baja \\
+11 & En tierra con altitud barométrica positiva & 7\,587 & 0,07 & Baja \\
 12 & En tierra con velocidad > 100~m/s & 1\,097 & 0,01 & Media \\
 13 & En vuelo con velocidad = 0 & 20\,974 & 0,20 & Media \\
 14 & \ruta{icao24} con más de un callsign distinto & 4\,103 aeronaves & 16,4 & Baja (cambios de vuelo) \\
-15 & Callsign usado por más de un \ruta{icao24} & 141 callsigns & 0,5 & Media \\
+15 & Callsign no vacío usado por más de un \ruta{icao24} & 140 callsigns & 0,5 & Media \\
 16 & \ruta{sensors} siempre nulo & 10\,313\,131 & 100 & Baja (campo inútil) \\
 \bottomrule
 \end{tabularx}
@@ -148,13 +160,13 @@ Estado en tierra: 817\,493 estados (7,9\,\%) con \ruta{on_ground} = true; 48\,33
 Otras observaciones:
 \begin{itemize}
   \item No hay latitudes ni longitudes fuera de rango, ni rumbos fuera de 0--360, ni \ruta{last_contact} anterior a \ruta{time_position}.
-  \item Los ficheros se solapan en el tiempo (tres capturas simultáneas por franja horaria), lo que explica los duplicados por snapshot.
+  \item Tres instantes de captura aparecen en más de un fichero y suman 24 capturas excedentes. Los estados repetidos por instante de captura y transpondedor coinciden con los estados idénticos del mismo instante al excluir \ruta{sensors}. Ambas filas de la tabla cuentan los mismos 188\,940 estados excedentes.
   \item Cobertura geográfica sesgada hacia Norteamérica (mediana de longitud $-84{,}6$; latitud 37,3), con pocas aeronaves europeas.
   \item Cobertura temporal de MESSAGES ($\sim$3,9~h) mucho menor que la de FLIGHTPLANS (13/11 00:00 $\rightarrow$ 15/11 12:42).
-  \item Enlace con FLIGHTPLANS: solo el 45,4\,\% de las filas de planes de vuelo tienen su \ruta{icao24} en MESSAGES y el 14,1\,\% su \ruta{callsign} (2\,754 de 4\,901 \ruta{icao24} distintos).
+  \item De las 29\,555 filas de FLIGHTPLANS, 13\,425 (45,4\,\%) tienen su transpondedor en MESSAGES y 4\,170 (14,1\,\%) su indicativo normalizado. De los 4\,901 transpondedores distintos en FLIGHTPLANS, 2\,754 aparecen en MESSAGES. Son recuentos de presencia, previos al cruce temporal.
 \end{itemize}
 
-\subsection{Decisiones de tratamiento}
+\subsubsection{Decisiones de tratamiento}
 \begin{table}[H]
 \centering\small
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.3cm} X@{}}
@@ -163,16 +175,16 @@ Otras observaciones:
 \midrule
 \ruta{icao24} & Identificador de aeronave; clave de enlace con FLIGHTPLANS & Conservar; normalizar a minúsculas \\
 \ruta{callsign} & Identificador del vuelo & \textit{Trim}; vacío $\rightarrow$ \ruta{NULL}; usar \ruta{icao24} y ventana temporal para asignar el vuelo \\
-\ruta{origin_country} & Atributo de la aeronave & Conservar como atributo informativo \\
+\ruta{origin_country} & Contexto del transpondedor & Conservar en Work para el análisis. El país de origen y destino del vuelo se obtiene de AIRPORTS. \\
 \ruta{time_position} & Instante de la medida & Convertir epoch $\rightarrow$ timestamp UTC; usarlo como instante de la posición (no el del snapshot) \\
 \ruta{last_contact} & Frescura del mensaje & Descartar del smart data (solo auxiliar en la limpieza) \\
 \ruta{longitude}, \ruta{latitude} & Posición 2D de la trayectoria & Conservar; descartar estados sin posición \\
-\ruta{baro_altitude}, \ruta{geo_altitude} & Altitud (tercera dimensión) & Conservar \ruta{geo_altitude}, con \ruta{baro_altitude} como respaldo; marcar valores negativos o > 15\,000~m \\
+\ruta{baro_altitude}, \ruta{geo_altitude} & Altitud (tercera dimensión) & Elegir geométrica con barométrica de respaldo e identificar el origen del valor. Marcar extremos para revisión. Si faltan las dos, conservar el estado en Work. \\
 \ruta{velocity}, \ruta{true_track}, \ruta{vertical_rate} & Dinámica de la aeronave & Conservar; marcar \ruta{velocity} > 350~m/s como atípicas \\
-\ruta{on_ground} & Distingue fase en tierra y en vuelo & Conservar; permite delimitar despegue y aterrizaje \\
-\ruta{squawk}, \ruta{spi} & Información operativa secundaria & Descartar (68\,\% nulos, sin uso en el modelo) \\
+\ruta{on_ground} & Distingue fase en tierra y en vuelo & Conservar. Las transiciones son indicios de despegue o aterrizaje cuando hay cobertura suficiente. \\
+\ruta{squawk}, \ruta{spi} & Información operativa secundaria & Conservar en Work. No se usan en el smart data. El 68\,\% de \ruta{squawk} es nulo. \\
 \ruta{sensors}, \ruta{position_source} & Metadatos técnicos & Descartar (constantes: nulo y 0) \\
-(estado completo) & Un mensaje por aeronave e instante & Eliminar duplicados por (\ruta{icao24}, \ruta{time_position}); desaplanar los arrays \ruta{states} a filas con nombres de campo y añadir \ruta{snapshot_time} \\
+(estado completo) & Un vector por aeronave e instante & Desaplanar los arrays \ruta{states}, añadir \ruta{snapshot_time} y resolver repeticiones por identidad y calidad según la sección~\ref{sec:pipeline}. \\
 (conjunto) & Cobertura & Delimitar el análisis a la ventana común con FLIGHTPLANS (13/11 21:10 -- 14/11 01:01 UTC) \\
 \bottomrule
 \end{tabularx}
