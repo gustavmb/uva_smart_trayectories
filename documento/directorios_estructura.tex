@@ -1,0 +1,249 @@
+% ==============================================================================
+% directorios_estructura.tex -- Tarea: estructura de directorios del Data Lake.
+% Compilar con `pdflatex directorios_estructura.tex` desde documento/.
+% ==============================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric}
+\PassOptionsToPackage{obeyspaces}{url}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{uvaCarmesi}{HTML}{C6114C}
+\definecolor{grisCabecera}{HTML}{F2F3F5}
+\definecolor{textoGris}{HTML}{4A5058}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\setlength{\emergencystretch}{2em}
+\setcounter{tocdepth}{2}
+\setlist[itemize]{leftmargin=1.5em, itemsep=2pt, topsep=3pt}
+\setlist[enumerate]{leftmargin=1.6em, itemsep=2pt, topsep=3pt}
+\addto\captionsspanish{\renewcommand{\tablename}{Tabla}}
+\urlstyle{tt}
+\newcommand{\ruta}[1]{{\small\path{#1}}}
+\newcommand{\campo}[1]{\mbox{\small\texttt{\detokenize{#1}}}}
+
+\lstset{basicstyle=\ttfamily\scriptsize, breaklines=true, frame=single,
+  backgroundcolor=\color{grisCabecera}, rulecolor=\color{textoGris}}
+
+\input{../comun/metadatos}
+
+\hypersetup{
+  pdftitle={\tituloproyecto},
+  pdfauthor={\integranteA; \integranteB},
+  pdfsubject={\asignatura}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{textoGris}\titulocorto}
+\fancyhead[R]{\small\color{textoGris}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\begin{document}
+
+\thispagestyle{empty}
+\begin{flushleft}
+  \includegraphics[height=1.1cm]{../comun/logo-eii-uva.png}
+\end{flushleft}
+\vspace{0.3cm}
+{\Large\bfseries \asignatura}\\[0.4em]
+{\large Estructura de directorios del Data Lake \\ Grupo 3}\\[0.4em]
+{\small \integranteA; \integranteB \quad -- \quad \fechadoc}
+\medskip
+{\color{textoGris}\hrule height 0.4pt}
+\bigskip
+
+\setcounter{section}{1}
+\section{Data Lake}
+
+\subsection{Infraestructura}
+El Data Lake se despliega sobre la máquina virtual Cloudera de la asignatura, con \textbf{HDFS} como sistema de almacenamiento distribuido. Todas las zonas cuelgan de \ruta{/user/cloudera/datalake/}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Componente} & \textbf{Función} & \textbf{Uso en el proyecto} \\
+\midrule
+HDFS & Almacenamiento distribuido & Soporte físico de las zonas del Data Lake \\
+Hadoop CLI (\ruta{hdfs dfs}) & Gestión de ficheros & Creación de directorios, carga y verificación \\
+Hue (CDH 5.16.2) & Interfaz web & Exploración de HDFS (File Browser) y consultas \\
+Hive 1.1.0 (CDH 5.16.2) & Consulta SQL sobre HDFS & Definición de tablas externas y perfilado \\
+Impala 2.12.0 (CDH 5.16.2) & Consulta SQL interactiva & Consultas analíticas rápidas sobre las tablas \\
+Spark 1.6.0 & Procesamiento distribuido & Implementación del pipeline \\
+\bottomrule
+\end{tabularx}
+\caption{Componentes de la infraestructura.}
+\end{table}
+
+Distribución: \textbf{Cloudera Express 5.16.2}. Recursos de la VM: 4 CPUs, 15~GB de RAM (4~GB de swap) y 79~GB de disco (28~GB usados, 47~GB libres en \ruta{/}).
+
+\subsection{Zonas de almacenamiento}
+La organización por zonas sigue el ciclo de vida del proyecto y la nomenclatura de los apuntes.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{4.3cm} X l@{}}
+\toprule
+\textbf{Zona} & \textbf{Ruta} & \textbf{Finalidad y contenido} & \textbf{Estado} \\
+\midrule
+Landing & \campo{/}\allowbreak{}\campo{user/}\allowbreak{}\campo{cloudera/}\allowbreak{}\campo{datalake/}\allowbreak{}\campo{landing} & Raw data inmutable, tal como se recibe de la fuente (CSV y JSON originales) & Poblada \\
+Work & \campo{/}\allowbreak{}\campo{user/}\allowbreak{}\campo{cloudera/}\allowbreak{}\campo{datalake/}\allowbreak{}\campo{work/}\allowbreak{}\campo{projects/}\allowbreak{}\campo{trayectoria4d} & Resultados intermedios y trabajo de transformación (datos limpiados, temporales, salidas de perfilado) & Creada \\
+Gold & \campo{/}\allowbreak{}\campo{user/}\allowbreak{}\campo{cloudera/}\allowbreak{}\campo{datalake/}\allowbreak{}\campo{gold} & Smart data final, listo para su explotación (trayectorias 4D consolidadas) & Creada \\
+Sensitive & \campo{/}\allowbreak{}\campo{user/}\allowbreak{}\campo{cloudera/}\allowbreak{}\campo{datalake/}\allowbreak{}\campo{sensitive} & Zona reservada para datos con acceso restringido. Sin uso en esta entrega. & Creada \\
+\bottomrule
+\end{tabularx}
+\caption{Zonas del Data Lake.}
+\end{table}
+
+Organización de la zona landing:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{4.8cm} l c >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Fuente} & \textbf{Ruta} & \textbf{Formato} & \textbf{Ficheros} & \textbf{Tamaño} \\
+\midrule
+AIRLINES & \campo{landing/}\allowbreak{}\campo{airlines/}\allowbreak{}\campo{airlines.csv} & CSV & 1 & $\sim$25~KB \\
+AIRPORTS & \campo{landing/}\allowbreak{}\campo{airports/}\allowbreak{}\campo{airports.csv} & CSV & 1 & $\sim$208~KB \\
+FLIGHTPLANS & \campo{landing/}\allowbreak{}\campo{flightplans/}\allowbreak{}\campo{flights_AAAA-MM-DD.csv} & CSV & 2 & 1,14 y 0,99~MB \\
+MESSAGES & \campo{landing/}\allowbreak{}\campo{messages/}\allowbreak{}\campo{AAAA-MM-DD/}\allowbreak{}\campo{OpenSky.<timestamp>.json} & NDJSON & 12 & 1,36~GB en total \\
+\bottomrule
+\end{tabularx}
+\caption{Fuentes en la zona landing.}
+\end{table}
+
+\subsection{Políticas de utilización}
+\begin{itemize}
+  \item \textbf{Inmutabilidad del landing}: los ficheros raw no se modifican ni se sobrescriben; cualquier corrección se hace en \ruta{work}.
+  \item \textbf{Flujo unidireccional}: landing $\rightarrow$ work $\rightarrow$ gold; ninguna zona escribe hacia atrás.
+  \item \textbf{Nomenclatura}: nombres en minúsculas. Cada fuente tiene su carpeta. FLIGHTPLANS lleva la fecha en el nombre del CSV y MESSAGES se organiza en carpetas fechadas de descarga. Los tiempos internos en UTC determinan la cobertura real.
+  \item \textbf{Resultados intermedios}: se guardan en \ruta{work/projects/trayectoria4d}, en subcarpetas por fuente (\ruta{airlines}, \ruta{airports}, \ruta{flightplans}, \ruta{messages}) y una subcarpeta \ruta{trayectorias} para el resultado de integrar las fuentes; pueden eliminarse y regenerarse.
+  \item \textbf{Resultados finales}: solo el smart data validado se publica en \ruta{gold}.
+  \item \textbf{Permisos}: propietario \ruta{cloudera}, permisos \ruta{rwxr-xr-x} en todas las zonas; \ruta{sensitive} se reserva para datos que requieran un acceso restringido. Si se utiliza, se propone \ruta{rwxr-x---}.
+  \item \textbf{Formatos}: raw en formato original. En Work se propone Parquet con compresión Snappy y CSV normalizado para los catálogos pequeños (AIRLINES y AIRPORTS). Gold se organiza en tablas externas de Hive sobre Parquet. Las tablas de trayectoria se particionan por fecha UTC de salida planificada.
+\end{itemize}
+
+\subsection{Puesta en funcionamiento y evidencias}
+Pasos realizados:
+\begin{enumerate}
+  \item Creación de la estructura de zonas con \ruta{hdfs dfs -mkdir -p} (25/11/2026).
+  \item Carga de AIRPORTS (25/11) y de AIRLINES, FLIGHTPLANS y MESSAGES (05/12) con \ruta{hdfs dfs -put}.
+  \item Verificación del árbol, de los tamaños y de la lectura de datos (evidencias 1 a 9).
+\end{enumerate}
+
+\paragraph{Evidencia 1. Cloudera Manager, estado del clúster.} Panel principal de Cloudera Manager con el clúster \textit{Cloudera QuickStart} (CDH 5.16.2) levantado. HDFS, Hive, Hue, YARN y ZooKeeper figuran en estado correcto (figura~\ref{fig:cm-home}).
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{fig/captura_cloudera_manager.png}
+\caption{Cloudera Manager: panel principal del clúster.}
+\label{fig:cm-home}
+\end{figure}
+
+\paragraph{Evidencia 2. Salud del servicio HDFS.} El servicio HDFS está en buen estado: DataNode, NameNode, SecondaryNameNode y el host con salud correcta, y una capacidad configurada de 28,8~GiB usados sobre 78,1~GiB (figura~\ref{fig:cm-hdfs}).
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{fig/captura_salud_hdfs.png}
+\caption{Cloudera Manager: estado de salud de HDFS.}
+\label{fig:cm-hdfs}
+\end{figure}
+
+\paragraph{Evidencia 3. Salud del servicio Hue.} El servidor Hue está sano al 100\,\%, con un servidor sano y ninguno en estado preocupante (figura~\ref{fig:cm-hue}).
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{fig/captura_salud_hue.png}
+\caption{Cloudera Manager: estado de salud de Hue.}
+\label{fig:cm-hue}
+\end{figure}
+
+\paragraph{Evidencia 4. Árbol de directorios} (\ruta{hadoop fs -ls -R /user/cloudera/datalake/}). Confirma las cuatro zonas, las carpetas por fuente en landing, los 2 ficheros de FLIGHTPLANS, los 12 de MESSAGES (6 por día) y \ruta{work/projects/trayectoria4d}.
+\begin{lstlisting}
+drwxr-xr-x   - cloudera cloudera          0 2026-11-25 05:55 /user/cloudera/datalake/gold
+drwxr-xr-x   - cloudera cloudera          0 2026-11-25 05:58 /user/cloudera/datalake/landing
+-rw-r--r--   1 cloudera cloudera      24875 2026-12-05 06:49 .../landing/airlines/airlines.csv
+-rw-r--r--   1 cloudera cloudera     207549 2026-11-25 06:11 .../landing/airports/airports.csv
+-rw-r--r--   1 cloudera cloudera    1135065 2026-12-05 06:35 .../landing/flightplans/flights_2023-11-13.csv
+-rw-r--r--   1 cloudera cloudera     990982 2026-12-05 06:35 .../landing/flightplans/flights_2023-11-14.csv
+... (12 ficheros OpenSky.*.json en landing/messages/2023-11-13 y 2023-11-14)
+drwxr-xr-x   - cloudera cloudera          0 2026-11-25 05:55 /user/cloudera/datalake/sensitive
+drwxr-xr-x   - cloudera cloudera          0 2026-12-05 06:16 .../work/projects/trayectoria4d
+\end{lstlisting}
+
+\paragraph{Evidencia 5. Ocupación por zona} (\ruta{hadoop dfs -du -h /user/cloudera/datalake/}). El raw data ocupa 1,3~GB, concentrado en MESSAGES; el resto de zonas está vacío por ahora.
+\begin{lstlisting}
+0      0      /user/cloudera/datalake/gold
+1.3 G  1.3 G  /user/cloudera/datalake/landing
+0      0      /user/cloudera/datalake/sensitive
+0      0      /user/cloudera/datalake/work
+\end{lstlisting}
+
+\paragraph{Evidencia 6. Lectura de datos.} Con \ruta{hdfs dfs -cat} y \ruta{head} se muestran las primeras filas de \ruta{landing/airports/airports.csv}. Los siete campos sin cabecera se documentan en el perfilado de los catálogos.
+\begin{lstlisting}
+Annaba Rabah Bitat Airport,AAE,DABB,36.822220,7.809167,Algeria,16
+Aalborg Airport,AAL,EKYT,57.092781,9.849164,Denmark,10
+Al Ain International Airport,AAN,OMAL,24.261660,55.609161,United Arab Emirates,869
+\end{lstlisting}
+
+\paragraph{Evidencia 7. Consulta desde Hive} (Hive 1.1.0). Se crea y consulta una tabla externa sobre la carpeta de Landing de AIRLINES. La tabla de prueba lee la fila original como texto. El perfilado de los tres campos se recoge en el perfilado de los catálogos.
+\begin{lstlisting}
+hive> CREATE EXTERNAL TABLE airlines_raw (linea STRING)
+    > LOCATION '/user/cloudera/datalake/landing/airlines';
+OK
+hive> SELECT * FROM airlines_raw LIMIT 5;
+40-Mile Air,Q5,MLA
+9 Air,AQ,JYH
+ABSA Cargo,M3,TUS
+ABX Air,GB,ABX
+Adria Airways,JP,ADR
+Time taken: 0.556 seconds, Fetched: 5 row(s)
+\end{lstlisting}
+
+\paragraph{Evidencia 8. Hue, File Browser.} Desde la interfaz web, con el usuario \ruta{cloudera}, se navega a \ruta{/user/cloudera/datalake} y se ven las cuatro zonas con propietario \ruta{cloudera} y permisos \ruta{rwxr-xr-x} (figura~\ref{fig:hue-zonas}).
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{fig/captura_zonas_visibles.png}
+\caption{Hue: zonas del Data Lake en el File Browser.}
+\label{fig:hue-zonas}
+\end{figure}
+
+\paragraph{Evidencia 9. Hue, fichero abierto.} Se abre \ruta{landing/airlines/airlines.csv} (24,29~KB, modo 100644). Confirma el acceso a los datos raw desde Hue; ya se aprecian aerolíneas sin código IATA (campo vacío, p.~ej. \ruta{Advanced Air,,WSN}), a tratar en el perfilado (figura~\ref{fig:hue-fichero}).
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{fig/captura_fichero_abierto.png}
+\caption{Hue: contenido de \texttt{airlines.csv}.}
+\label{fig:hue-fichero}
+\end{figure}
+
+\section{Problemas encontrados}
+\subsection{Inicio de sesión de X2Go en macOS}
+\textbf{Problema.} En macOS Tahoe 26.4 o superior, el cliente X2Go no llega a iniciarse correctamente al abrirlo de la forma habitual, por lo que no se puede acceder a la máquina virtual de la asignatura.
+
+\textbf{Causa.} El cliente necesita que la variable de entorno \ruta{DISPLAY} esté definida al arrancar; sin ella, la aplicación no se inicia.
+
+\textbf{Solución.} Lanzar el cliente desde la terminal indicando \ruta{DISPLAY} (el \ruta{&} final lo deja en segundo plano):
+\begin{lstlisting}
+$ DISPLAY=":0" /Applications/x2goclient.app/Contents/MacOS/x2goclient &
+\end{lstlisting}
+
+\end{document}
