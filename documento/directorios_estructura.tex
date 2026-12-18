@@ -246,4 +246,7 @@ Time taken: 0.556 seconds, Fetched: 5 row(s)
 $ DISPLAY=":0" /Applications/x2goclient.app/Contents/MacOS/x2goclient &
 \end{lstlisting}
 
+\section{Resultados obtenidos}
+Se han creado en HDFS las cuatro zonas del Data Lake bajo \ruta{/user/cloudera/datalake/}: Landing, Work, Gold y Sensitive. La zona Landing contiene \textbf{16 ficheros} correspondientes a las cuatro fuentes: 1 de AIRLINES, 1 de AIRPORTS, 2 de FLIGHTPLANS y 12 de MESSAGES, estos últimos distribuidos en dos carpetas fechadas con 6 ficheros cada una. Las evidencias recogidas muestran la estructura de directorios y los tamaños, así como la lectura de datos mediante comandos HDFS y el explorador de ficheros de Hue. Work, Gold y Sensitive quedan creadas y vacías, disponibles para las siguientes fases del proyecto.
+
 \end{document}
